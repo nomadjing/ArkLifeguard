@@ -37,7 +37,9 @@ import {
     resourceValueKey,
     uniqueResourceHandles,
 } from './ResourceFact';
-import type { ResourceApi, ResourceHandleLocation, ResourceReleasePredicate, ResourceRule } from './rules/ResourceRules';
+import type {
+    ResourceApi, ResourceCallbackBinding, ResourceHandleLocation, ResourceReleasePredicate, ResourceRule,
+} from './rules/ResourceRules';
 
 /** Rule-driven IFDS transfer functions. No global mutable allocation/release map is used. */
 export class ResourceProblem extends DataflowProblem<ResourceFact> {
@@ -57,6 +59,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         private readonly entryMethod: ArkMethod,
         rules: readonly ResourceRule[],
         private readonly normalSuccessors: (stmt: Stmt) => readonly Stmt[] = () => [],
+        private readonly callbackTargets: (stmt: Stmt, index: number) => ReadonlySet<ArkMethod> = () => new Set(),
     ) {
         super();
         const ids = new Set<string>();
@@ -91,7 +94,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     getNormalFlowFunction(srcStmt: Stmt, tgtStmt: Stmt): FlowFunction<ResourceFact> {
         return { getDataFacts: fact => {
             if (srcStmt instanceof ArkIfStmt && fact.state === 'allocated' && !fact.isZero()) {
-                const truth = this.validHandleCondition(srcStmt, fact);
+                const truth = this.callbackSuccessCondition(srcStmt, fact) ?? this.validHandleCondition(srcStmt, fact);
                 // Use the solver's actual successors, including cloned finally paths.
                 const successors = this.normalSuccessors(srcStmt);
                 if (truth !== undefined && successors.length === 2 &&
@@ -99,6 +102,39 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             }
             return this.transfer(srcStmt, fact);
         } };
+    }
+
+    private callbackSuccessCondition(stmt: ArkIfStmt, fact: ResourceFact): boolean | undefined {
+        const call = fact.allocationSite!;
+        if (fact.frames.at(-1)?.callSite !== call) return undefined;
+        const binding = this.allocationEntries(call).find(({ rule }) => rule.id === fact.ruleId)?.api.callback;
+        if (binding?.errorIndex === undefined) return undefined;
+        const method = stmt.getCfg()?.getDeclaringMethod();
+        if (!method) return undefined;
+        const error = this.getParameterLocal(method, this.callbackParameterOffset(method) + binding.errorIndex);
+        if (!error) return undefined;
+        const condition = stmt.getConditionExpr();
+        let value = condition.getOp1();
+        let sentinel = condition.getOp2();
+        if (!hasResourceHandle([error], value)) [value, sentinel] = [sentinel, value];
+        if (!hasResourceHandle([error], value)) return undefined;
+        if (method.getCfg()?.getStmts().some(statement => {
+            const definition = statement.getDef();
+            return definition && hasResourceHandle([error], definition) &&
+                !(statement instanceof ArkAssignStmt && statement.getRightOp() instanceof ArkParameterRef);
+        })) return undefined;
+        const operator = condition.getOperator();
+        const equal = operator === RelationalBinaryOperator.Equality || operator === RelationalBinaryOperator.StrictEquality;
+        const unequal = operator === RelationalBinaryOperator.InEquality || operator === RelationalBinaryOperator.StrictInequality;
+        if (!equal && !unequal) return undefined;
+        // AsyncCallback supplies null on success. ArkAnalyzer represents
+        // object truthiness as a comparison against the numeric sentinel 0.
+        if (sentinel instanceof NullConstant) return equal;
+        if (sentinel instanceof UndefinedConstant) return operator === RelationalBinaryOperator.Equality ||
+            operator === RelationalBinaryOperator.StrictInequality;
+        if (sentinel instanceof NumberConstant && sentinel.getValue() === '0' &&
+            (operator === RelationalBinaryOperator.Equality || operator === RelationalBinaryOperator.InEquality)) return equal;
+        return undefined;
     }
 
     private validHandleCondition(stmt: ArkIfStmt, fact: ResourceFact): boolean | undefined {
@@ -208,7 +244,18 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     getCallFlowFunction(srcStmt: Stmt, method: ArkMethod): FlowFunction<ResourceFact> {
         return {
             getDataFacts: fact => {
-                if (fact.isZero()) return new Set([fact]);
+                if (fact.isZero()) {
+                    const facts = new Set([fact]);
+                    for (const { rule, api } of this.allocationEntries(srcStmt)) {
+                        if (api.acquisition !== 'callback' || !api.callback ||
+                            !this.acquisitionCallbackTargets(srcStmt, api.callback).has(method)) continue;
+                        const result = this.getParameterLocal(method, this.callbackParameterOffset(method) + api.callback.resultIndex);
+                        facts.add(ResourceFact.allocate(rule.id, srcStmt, result ?? undefined, 'allocated').derive({
+                            frames: [{ callSite: srcStmt, callerHandles: [] }],
+                        }));
+                    }
+                    return facts;
+                }
                 if (!this.shouldEnterCallee(srcStmt, method, fact)) return new Set();
                 if (this.isRuleApi(srcStmt)) return new Set();
                 if (fact.frames.length >= this.maxCallDepth) {
@@ -347,7 +394,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     ): FlowFunction<ResourceFact> {
         return {
             getDataFacts: fact => {
-                const transferred = this.transfer(srcStmt, fact);
+                const transferred = this.transfer(srcStmt, fact, callees);
                 if (fact.isZero()) return transferred;
                 if (this.isRuleApi(srcStmt)) return transferred;
                 if (fact.state === 'released' || fact.state === 'escaped') return transferred;
@@ -460,11 +507,24 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         return id;
     }
 
-    protected transfer(stmt: Stmt, fact: ResourceFact): Set<ResourceFact> {
+    private allocationEntries(stmt: Stmt): readonly { rule: ResourceRule; api: ResourceApi }[] {
+        const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
+        return this.allocators.get(signature ?? '') ?? [];
+    }
+
+    private acquisitionCallbackTargets(stmt: Stmt, binding: ResourceCallbackBinding): ReadonlySet<ArkMethod> {
+        return this.callbackTargets(stmt, binding.argumentIndex === 'last' ? -1 : binding.argumentIndex);
+    }
+
+    protected transfer(stmt: Stmt, fact: ResourceFact, callees?: ReadonlySet<ArkMethod>): Set<ResourceFact> {
         if (fact.isZero()) {
             const result = new Set([fact]);
-            const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-            for (const { rule, api } of this.allocators.get(signature ?? '') ?? []) {
+            for (const { rule, api } of this.allocationEntries(stmt)) {
+                // A resolved callback creates the obligation on its success
+                // path. The SDK call's immediate return has no handle.
+                if (api.acquisition === 'callback' && api.callback && callees &&
+                    [...this.acquisitionCallbackTargets(stmt, api.callback)].some(method => callees.has(method) &&
+                        method.getCfg()?.getStartingBlock()?.getStmts()[method.getParameters().length])) continue;
                 const allocated = ResourceFact.allocate(rule.id, stmt,
                     api.acquisition === 'callback' ? undefined : this.handleAt(stmt, api.handleLocation));
                 result.add(api.acquisition === 'promise' && allocated.handles.length
@@ -632,11 +692,14 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             invoke.getMethodSignature().getMethodSubSignature().getMethodName() === 'then' &&
             hasResourceHandle(fact.handles, invoke.getBase()) && callback instanceof FunctionType &&
             callback.getMethodSignature().toString() === method.getSignature().toString()) {
-            const offset = this.getParameterLocal(method, 0)?.getType() instanceof LexicalEnvType ? 1 : 0;
-            const parameter = this.getParameterLocal(method, offset);
+            const parameter = this.getParameterLocal(method, this.callbackParameterOffset(method));
             return parameter;
         }
         return null;
+    }
+
+    private callbackParameterOffset(method: ArkMethod): number {
+        return this.getParameterLocal(method, 0)?.getType() instanceof LexicalEnvType ? 1 : 0;
     }
 
     private awaitedArgument(stmt: Stmt, fact: ResourceFact): boolean {

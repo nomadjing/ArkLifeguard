@@ -1,12 +1,4 @@
-import {
-    ArkArrayRef,
-    ArkInstanceFieldRef,
-    ClosureFieldRef,
-    GlobalRef,
-    Local,
-    Stmt,
-    Value,
-} from '../../adapter/arkanalyzer';
+import { ArkArrayRef, ArkInstanceFieldRef, ClosureFieldRef, GlobalRef, Local, Stmt, Value } from '../../adapter/arkanalyzer';
 
 export type ResourceState = 'allocated' | 'pending' | 'released' | 'escaped' | 'unknown';
 export type ResourceEvent = 'overwritten' | 'wrong-release' | 'unknown-ownership';
@@ -42,17 +34,23 @@ export class ResourceFact {
         readonly registration?: RegistrationIdentity,
         readonly owner?: string,
         readonly boundary?: Stmt,
-        readonly failureSite?: Stmt,
+        readonly failureSite?: Stmt
     ) {}
 
     static zeroFact(): ResourceFact {
         return ResourceFact.zero;
     }
 
-    static allocate(ruleId: string, site: Stmt, handle?: Value): ResourceFact {
-        return new ResourceFact(ruleId, site, handle ? [handle] : [],
-            handle ? 'allocated' : 'unknown', [],
-            handle ? undefined : 'unknown-ownership', handle ? undefined : site);
+    static allocate(ruleId: string, site: Stmt, handle?: Value, state: 'allocated' | 'unknown' = handle ? 'allocated' : 'unknown'): ResourceFact {
+        return new ResourceFact(
+            ruleId,
+            site,
+            handle ? [handle] : [],
+            state,
+            [],
+            state === 'unknown' ? 'unknown-ownership' : undefined,
+            state === 'unknown' ? site : undefined
+        );
     }
 
     isZero(): boolean {
@@ -60,8 +58,7 @@ export class ResourceFact {
     }
 
     hasLostHandles(): boolean {
-        return this.event === 'overwritten' && this.handles.length === 0 &&
-            (this.state === 'allocated' || this.state === 'unknown');
+        return this.event === 'overwritten' && this.handles.length === 0 && (this.state === 'allocated' || this.state === 'unknown');
     }
 
     atAcquisitionReturn(callSite: Stmt): ResourceFact {
@@ -96,7 +93,7 @@ export class ResourceFact {
             change.registration ?? this.registration,
             change.owner ?? this.owner,
             change.boundary ?? this.boundary,
-            change.failureSite ?? this.failureSite,
+            change.failureSite ?? this.failureSite
         );
     }
 }

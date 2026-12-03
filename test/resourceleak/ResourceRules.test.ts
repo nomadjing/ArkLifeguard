@@ -3,6 +3,7 @@ import type { Scene } from '../../src/adapter/arkanalyzer';
 import {
     DEFAULT_RESOURCE_DEFINITIONS,
     ResourceRunner,
+    parseResourceRuleDefinitions,
     resolveResourceRules,
     type ResourceRule,
 } from '../../src/analysis/resourceleak';
@@ -180,9 +181,69 @@ describe('SDK resource rules', () => {
         expect(run('pendingPlayer').diagnostics).toMatchObject([{
             reason: 'unknown-ownership',
         }]);
-        expect(run('callbackPlayer').diagnostics).toMatchObject([{
-            reason: 'unknown-ownership',
-        }]);
+    });
+
+    it.each([
+        ['Player', 'AVPlayerNotReleased'], ['Recorder', 'AVRecorderNotReleased'],
+        ['VideoPlayer', 'VideoPlayerNotReleased'], ['Renderer', 'AudioRendererNotReleased'],
+        ['Capturer', 'AudioCapturerNotReleased'], ['File', 'FileNotClosed'], ['Fileio', 'FileIONotClosed'],
+        ['PixelFactory', 'PixelMapNotReleased'], ['PixelSource', 'PixelMapNotReleased'],
+        ['Result', 'ResultSetNotClosed'], ['ResultSql', 'ResultSetNotClosed'],
+        ['RdbResult', 'RdbResultSetNotClosed'], ['RdbResultSql', 'RdbResultSetNotClosed'],
+    ])('binds the SDK callback result and checks its release for %s', (name, ruleId) => {
+        const released = run(`callback${name}Release`);
+        expect(released.status).toBe('success');
+        expect(released.diagnostics).toEqual([]);
+        const leaked = run(`callback${name}Leak`);
+        expect(leaked.status).toBe('success');
+        expect(leaked.diagnostics).toMatchObject([{ ruleId, reason: 'unreleased' }]);
+    });
+
+    it('binds aliased callbacks with captures and retains conditional leaks', () => {
+        expect(run('callbackNamedRelease').diagnostics).toMatchObject([
+            { ruleId: 'AVPlayerNotReleased', reason: 'partially-released' },
+        ]);
+    });
+
+    it('reports a leak when the callback discards the result argument', () => {
+        expect(run('callbackIgnoredPlayer').diagnostics).toMatchObject([
+            { ruleId: 'AVPlayerNotReleased', reason: 'unreleased' },
+        ]);
+    });
+
+    it('keeps ownership uncertain if the SDK callback body cannot be resolved', () => {
+        expect(run('callbackOpaquePlayer').diagnostics).toMatchObject([
+            { ruleId: 'AVPlayerNotReleased', reason: 'unknown-ownership' },
+        ]);
+    });
+
+    it('uses the configured callback argument and result and error parameters', () => {
+        const definitions = parseResourceRuleDefinitions({
+            schemaVersion: 1,
+            rules: [{
+                id: 'CustomPlayerNotReleased',
+                allocators: [{
+                    module: '@ohos.multimedia.media',
+                    methods: ['createWithCallbacks'],
+                    callback: { argumentIndex: 0, resultIndex: 0, errorIndex: 1 },
+                }],
+                releasers: [{ module: '@ohos.multimedia.media', owner: 'AVPlayer', methods: ['release'] }],
+            }],
+        });
+        const { rules, unresolvedRuleIds } = resolveResourceRules(scene, definitions);
+        expect(unresolvedRuleIds).toEqual([]);
+        const released = run('callbackConfiguredRelease', rules);
+        expect(released.status).toBe('success');
+        expect(released.diagnostics).toEqual([]);
+        expect(run('callbackConfiguredLeak', rules).diagnostics).toMatchObject([
+            { ruleId: 'CustomPlayerNotReleased', reason: 'unreleased' },
+        ]);
+    });
+
+    it('does not prune an error guard after reassigning the callback parameter', () => {
+        const diagnostics = run('callbackReassignedError').diagnostics;
+        expect(diagnostics).toHaveLength(1);
+        expect(diagnostics[0]).toMatchObject({ ruleId: 'AVPlayerNotReleased' });
     });
 
     it('excludes user APIs with the same names and reports coverage separately from leaks', () => {

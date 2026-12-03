@@ -106,7 +106,7 @@ export class CallResolver {
         const result = new Set(this.getExpressionCallees(call));
         const invoke = call.getInvokeExpr();
         if (invoke) {
-            const callbacks = invoke.getArgs().map(argument => this.valueToMethods(argument, call));
+            const callbacks = invoke.getArgs().map((_, index) => this.getCallbackTargets(call, index));
             // Ordinary calls do not need a callback-use summary of their bodies.
             if (callbacks.some(methods => methods.size > 0)) {
                 const indices = this.invokedArguments(call);
@@ -118,6 +118,11 @@ export class CallResolver {
         }
         this.callees.set(call, result);
         return result;
+    }
+
+    getCallbackTargets(call: Stmt, index: number): ReadonlySet<ArkMethod> {
+        const argument = call.getInvokeExpr()?.getArgs().at(index);
+        return argument ? this.valueToMethods(argument, call) : new Set();
     }
 
     getExpressionCallees(call: Stmt): Set<ArkMethod> {

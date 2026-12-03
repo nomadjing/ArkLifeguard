@@ -69,4 +69,9 @@ export class CallGraphManager {
     isCallStatement(stmt: Stmt): boolean {
         return !!stmt.getInvokeExpr() && this.getCalleesOfCallAt(stmt).size > 0;
     }
+
+    getCallbackTargets(call: Stmt, index: number): ReadonlySet<ArkMethod> {
+        if (!this.resolver) throw new Error('CallGraphManager must be initialized before querying callees');
+        return this.resolver.getCallbackTargets(call, index);
+    }
 }

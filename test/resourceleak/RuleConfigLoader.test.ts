@@ -17,8 +17,25 @@ describe('RuleConfigLoader', () => {
         expect(listeners).toHaveLength(9);
         expect(resources.find(item => item.id === 'FileNotClosed')?.releasers[0].handle)
             .toEqual({ kind: 'param', index: 0 });
+        expect(resources.find(item => item.id === 'FileNotClosed')?.allocators[0].callback)
+            .toEqual({ argumentIndex: 'last', resultIndex: 1, errorIndex: 0 });
         expect(listeners.find(item => item.id === 'EventHubRegistration')?.files)
             .toEqual(['@ohos.app.ability.EventHub.d.ts', 'application/EventHub.d.ts']);
+    });
+
+    it.each([
+        [{ argumentIndex: 'first', resultIndex: 1 }, 'argumentIndex'],
+        [{ argumentIndex: 0, resultIndex: -1 }, 'resultIndex'],
+        [{ argumentIndex: 0, resultIndex: 1, errorIndex: 1 }, '必须不同'],
+    ])('rejects an invalid callback binding (%j)', (callback, message) => {
+        expect(() => parseResourceRuleDefinitions({
+            schemaVersion: 1,
+            rules: [{
+                id: 'CustomPlayer',
+                allocators: [{ module: '@ohos.multimedia.media', methods: ['createAVPlayer'], callback }],
+                releasers: [{ module: '@ohos.multimedia.media', owner: 'AVPlayer', methods: ['release'] }],
+            }],
+        })).toThrow(message);
     });
 
     it('supports replacing default rules or extending with disabledRuleIds and overrides', () => {

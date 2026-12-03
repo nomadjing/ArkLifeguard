@@ -338,7 +338,111 @@ export class PlatformCases {
         const second: fs.File = fs.openSync('y');
         Promise.resolve().then(() => { fs.closeSync(second.fd); });
     }
-    static callbackPlayer(): void { media.createAVPlayer((err, player) => { player.release(); }); }
+    static callbackPlayerRelease(): void {
+        media.createAVPlayer((err, player) => { if (err) return; player.release(); });
+    }
+    static callbackPlayerLeak(): void {
+        media.createAVPlayer((err, player) => { if (err) return; });
+    }
+    static callbackRecorderRelease(): void {
+        media.createAVRecorder((err, recorder) => { if (err) return; recorder.release(); });
+    }
+    static callbackRecorderLeak(): void {
+        media.createAVRecorder((err, recorder) => { if (err) return; });
+    }
+    static callbackVideoPlayerRelease(): void {
+        media.createVideoPlayer((err, player) => { if (err) return; player.release(); });
+    }
+    static callbackVideoPlayerLeak(): void {
+        media.createVideoPlayer((err, player) => { if (err) return; });
+    }
+    static callbackRendererRelease(options: Object): void {
+        audio.createAudioRenderer(options, (err, renderer) => { if (err) return; renderer.release(); });
+    }
+    static callbackRendererLeak(options: Object): void {
+        audio.createAudioRenderer(options, (err, renderer) => { if (err) return; });
+    }
+    static callbackCapturerRelease(options: Object): void {
+        audio.createAudioCapturer(options, (err, capturer) => { if (err) return; capturer.release(); });
+    }
+    static callbackCapturerLeak(options: Object): void {
+        audio.createAudioCapturer(options, (err, capturer) => { if (err) return; });
+    }
+    static callbackFileRelease(): void {
+        fs.open('x', 0, (err, file) => { if (err) return; fs.closeSync(file.fd); });
+    }
+    static callbackFileLeak(): void {
+        fs.open('x', 0, (err, file) => { if (err) return; });
+    }
+    static callbackFileioRelease(): void {
+        fileio.open('x', 0, 0, (err, fd) => { if (err) return; fileio.closeSync(fd); });
+    }
+    static callbackFileioLeak(): void {
+        fileio.open('x', 0, 0, (err, fd) => { if (err) return; });
+    }
+    static callbackPixelFactoryRelease(colors: ArrayBuffer, options: Object): void {
+        image.createPixelMap(colors, options, (err, pixel) => { if (err) return; pixel.release(); });
+    }
+    static callbackPixelFactoryLeak(colors: ArrayBuffer, options: Object): void {
+        image.createPixelMap(colors, options, (err, pixel) => { if (err) return; });
+    }
+    static callbackPixelSourceRelease(source: image.ImageSource): void {
+        source.createPixelMap((err, pixel) => { if (err) return; pixel.release(); });
+    }
+    static callbackPixelSourceLeak(source: image.ImageSource): void {
+        source.createPixelMap((err, pixel) => { if (err) return; });
+    }
+    static callbackResultRelease(store: relationalStore.RdbStore, predicates: Object): void {
+        store.query(predicates, [], (err, result) => { if (err) return; result.close(); });
+    }
+    static callbackResultLeak(store: relationalStore.RdbStore, predicates: Object): void {
+        store.query(predicates, [], (err, result) => { if (err) return; });
+    }
+    static callbackResultSqlRelease(store: relationalStore.RdbStore): void {
+        store.querySql('select 1', (err, result) => { if (err) return; result.close(); });
+    }
+    static callbackResultSqlLeak(store: relationalStore.RdbStore): void {
+        store.querySql('select 1', (err, result) => { if (err) return; });
+    }
+    static callbackRdbResultRelease(store: rdb.RdbStore, predicates: Object): void {
+        store.query(predicates, [], (err, result) => { if (err) return; result.close(); });
+    }
+    static callbackRdbResultLeak(store: rdb.RdbStore, predicates: Object): void {
+        store.query(predicates, [], (err, result) => { if (err) return; });
+    }
+    static callbackRdbResultSqlRelease(store: rdb.RdbStore): void {
+        store.querySql('select 1', [], (err, result) => { if (err) return; result.close(); });
+    }
+    static callbackRdbResultSqlLeak(store: rdb.RdbStore): void {
+        store.querySql('select 1', [], (err, result) => { if (err) return; });
+    }
+    static callbackNamedRelease(release: boolean): void {
+        const cleanup = (err: Error, player: media.AVPlayer) => {
+            if (err !== null) return;
+            if (release) player.release();
+        };
+        const alias = cleanup;
+        media.createAVPlayer(alias);
+    }
+    static callbackIgnoredPlayer(): void {
+        media.createAVPlayer(err => { if (err) return; });
+    }
+    static callbackOpaquePlayer(cleanup: (err: Error, player: media.AVPlayer) => void): void {
+        media.createAVPlayer(cleanup);
+    }
+    static callbackConfiguredRelease(): void {
+        media.createWithCallbacks((player, err) => { if (err) return; player.release(); }, () => {});
+    }
+    static callbackConfiguredLeak(): void {
+        media.createWithCallbacks((player, err) => { if (err) return; }, () => {});
+    }
+    static callbackReassignedError(): void {
+        media.createAVPlayer((err, player) => {
+            err = new Error();
+            if (err) return;
+            player.release();
+        });
+    }
     static userApi(): void { const h = FakeHttp.createHttp(); }
 }
 class FakeHttp { static createHttp(): FakeHttp { return new FakeHttp(); } destroy(): void {} }

@@ -52,6 +52,10 @@ export class InterproceduralCFG {
         return this.callGraphManager.getCalleesOfCallAt(call);
     }
 
+    getCallbackTargets(call: Stmt, index: number): ReadonlySet<ArkMethod> {
+        return this.callGraphManager.getCallbackTargets(call, index);
+    }
+
     getReturnSiteOfCallAt(call: Stmt): Stmt | null {
         return this.cfgIndex.getReturnSiteOfCall(call);
     }

@@ -1,17 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ResourceHandleLocation, ResourceReleasePredicate, ResourceRule } from './ResourceRules';
+import type { ResourceCallbackBinding, ResourceHandleLocation, ResourceReleasePredicate, ResourceRule } from './ResourceRules';
 
 export interface ResourceSelectorDefinition {
     readonly module: string;
     readonly owner: string;
     readonly methods: readonly string[];
     readonly handle: ResourceHandleLocation;
+    readonly callback?: ResourceCallbackBinding;
 }
 
 export type ResourceReleasePredicateDefinition =
     | Extract<ResourceReleasePredicate, { property: string }>
-    | { readonly method: Omit<ResourceSelectorDefinition, 'handle'>; readonly equals: boolean | string };
+    | { readonly method: Omit<ResourceSelectorDefinition, 'handle' | 'callback'>; readonly equals: boolean | string };
 
 export interface ResourceRuleDefinition {
     readonly id: string;
@@ -47,6 +48,8 @@ const RESOURCE_RULE_KEYS = new Set([
     'id', 'allocators', 'releasers', 'releasedWhen', 'handleProperties', 'handleValidity', 'releaseByNullify',
 ]);
 const RESOURCE_SELECTOR_KEYS = new Set(['module', 'owner', 'methods', 'handle']);
+const RESOURCE_ALLOCATOR_KEYS = new Set([...RESOURCE_SELECTOR_KEYS, 'callback']);
+const RESOURCE_CALLBACK_KEYS = new Set(['argumentIndex', 'resultIndex', 'errorIndex']);
 const METHOD_PREDICATE_KEYS = new Set(['module', 'owner', 'methods']);
 const LISTENER_RULE_KEYS = new Set([
     'id', 'file', 'owner', 'on', 'off', 'kind', 'registrar', 'callbackIndex',
@@ -235,7 +238,8 @@ function parseSelectorArray(
     }
     return raw.map((entry, index) => {
         const selectorContext = `${context}[${index}]`;
-        const record = expectRecord(entry, selectorContext, RESOURCE_SELECTOR_KEYS);
+        const allocator = defaultHandle.kind === 'return';
+        const record = expectRecord(entry, selectorContext, allocator ? RESOURCE_ALLOCATOR_KEYS : RESOURCE_SELECTOR_KEYS);
         const module = expectNonEmptyString(record.module, `${selectorContext}.module`);
         const owner = record.owner !== undefined
             ? expectNonEmptyString(record.owner, `${selectorContext}.owner`)
@@ -244,7 +248,17 @@ function parseSelectorArray(
         const handle = record.handle !== undefined
             ? parseHandleLocation(record.handle, `${selectorContext}.handle`)
             : defaultHandle;
-        return { module, owner, methods, handle };
+        if (record.callback === undefined) return { module, owner, methods, handle };
+        const callbackContext = `${selectorContext}.callback`;
+        if (handle.kind !== 'return') throw new Error(`${callbackContext} 要求 handle 为 "return"`);
+        const callback = expectRecord(record.callback, callbackContext, RESOURCE_CALLBACK_KEYS);
+        const argumentIndex = callback.argumentIndex === 'last' ? 'last'
+            : expectNonNegativeInteger(callback.argumentIndex, `${callbackContext}.argumentIndex`);
+        const resultIndex = expectNonNegativeInteger(callback.resultIndex, `${callbackContext}.resultIndex`);
+        const errorIndex = callback.errorIndex === undefined ? undefined
+            : expectNonNegativeInteger(callback.errorIndex, `${callbackContext}.errorIndex`);
+        if (resultIndex === errorIndex) throw new Error(`${callbackContext} 的 resultIndex 与 errorIndex 必须不同`);
+        return { module, owner, methods, handle, callback: { argumentIndex, resultIndex, errorIndex } };
     });
 }
 

@@ -11,12 +11,21 @@ export type ResourceHandleLocation =
     | { readonly kind: 'return' | 'base' | 'static' }
     | { readonly kind: 'param'; readonly index: number };
 
+export interface ResourceCallbackBinding {
+    /** Zero-based API argument, or the last argument for overloads with optional inputs. */
+    readonly argumentIndex: number | 'last';
+    /** Zero-based callback parameters before ArkAnalyzer adds closure parameters. */
+    readonly resultIndex: number;
+    /** Optional error parameter that receives null on success. */
+    readonly errorIndex?: number;
+}
+
 export interface ResourceApi {
     /** Fully resolved method identity, including its declaring module and class. */
     readonly methodSignature: string;
     readonly handleLocation: ResourceHandleLocation;
-    /** Promise handles become resources after await or a fulfillment callback; API callbacks stay uncertain. */
     readonly acquisition?: 'promise' | 'callback';
+    readonly callback?: ResourceCallbackBinding;
 }
 
 /** A read-only observation on the resource receiver. */
@@ -88,11 +97,13 @@ export function resolveResourceRules(
                     !selector.methods.includes(signature.getMethodSubSignature().getMethodName())) continue;
                 const returnType = signature.getMethodSubSignature().getReturnType().toString();
                 const acquisition = allocator && returnType.includes('Promise') ? 'promise'
-                    : allocator && returnType === 'void' ? 'callback' : undefined;
+                    : allocator && selector.handle.kind === 'return' && returnType === 'void' &&
+                        signature.getMethodSubSignature().getParameters().length > 0 ? 'callback' : undefined;
                 result.set(signature.toString(), {
                     methodSignature: signature.toString(),
                     handleLocation: selector.handle,
                     ...(acquisition ? { acquisition } : {}),
+                    ...(acquisition === 'callback' && selector.callback ? { callback: selector.callback } : {}),
                 });
             }
         }
