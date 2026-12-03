@@ -89,7 +89,7 @@ const result: ProjectAnalysisResult = {
             allocation: { filePath: '/project/Index.ets', line: 20, col: 5 },
             boundary: { filePath: '/project/Index.ets', line: 30, col: 1 }, evidence: [],
         }], reachedStatements: 8, reachedFacts: 10,
-        unresolvedRuleIds: ['AudioRendererNotReleased'], unsupportedApiFamilies: ['Worker/ThreadWorker termination'],
+        unresolvedRuleIds: ['AudioRendererNotReleased'],
     },
     duration: {
         sceneBuilding: 100,
@@ -236,7 +236,6 @@ describe('ReportGenerator', () => {
         expect(report).toContain('unreleased');
         expect(report).toContain('/project/Index.ets');
         expect(report).toContain('AudioRendererNotReleased');
-        expect(report).toContain('Worker/ThreadWorker termination');
         expect(report).not.toContain('方法内资源');
     });
 

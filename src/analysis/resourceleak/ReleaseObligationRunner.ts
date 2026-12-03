@@ -18,7 +18,7 @@ import { ResourceProblem } from './ResourceProblem';
 import { OwnerBoundaryProblem, type ReleaseOwner } from './OwnerBoundaryProblem';
 import { ListenerCleanupSummary } from './ListenerCleanupSummary';
 import type { ResourceAnalysisResult, ResourceDiagnostic, ResourceLeakReason, ResourceLocation } from './ResourceResult';
-import type { ResourceRule } from './rules/ResourceRule';
+import type { ResourceRule } from './rules/ResourceRules';
 
 interface ExitFact {
     readonly fact: ResourceFact;
@@ -43,8 +43,7 @@ export class ReleaseObligationRunner {
             readonly label: string;
             readonly scope: 'resource' | 'listener';
             readonly unresolvedRuleIds: readonly string[];
-            readonly unsupportedApiFamilies: readonly string[];
-        } = { label: '释放义务', scope: 'resource', unresolvedRuleIds: [], unsupportedApiFamilies: [] },
+        } = { label: '释放义务', scope: 'resource', unresolvedRuleIds: [] },
         private readonly owners: readonly ReleaseOwner[] = [],
         private readonly progressPath?: string,
     ) {}
@@ -57,7 +56,6 @@ export class ReleaseObligationRunner {
                 status: 'failed',
                 success: false,
                 entryMethod,
-                unsupportedApiFamilies: this.metadata.unsupportedApiFamilies,
                 ruleIds: [],
                 diagnostics: [],
                 unresolvedRuleIds: this.metadata.unresolvedRuleIds,
@@ -110,7 +108,6 @@ export class ReleaseObligationRunner {
                 status: 'success',
                 success: true,
                 entryMethod,
-                unsupportedApiFamilies: this.metadata.unsupportedApiFamilies,
                 ruleIds: this.rules.map(rule => rule.id),
                 diagnostics: this.collectDiagnostics(byStatement, dummyMain, icfg, exceptionalExits),
                 reachedStatements: byStatement.size,
@@ -155,7 +152,6 @@ export class ReleaseObligationRunner {
                 status: 'failed',
                 success: false,
                 entryMethod,
-                unsupportedApiFamilies: this.metadata.unsupportedApiFamilies,
                 ruleIds: this.rules.map(rule => rule.id),
                 diagnostics: [],
                 unresolvedRuleIds: this.metadata.unresolvedRuleIds,

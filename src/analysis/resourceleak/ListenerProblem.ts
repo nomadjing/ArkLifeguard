@@ -8,7 +8,7 @@ import { ResourceFact, hasResourceHandle, resourceValueKey } from './ResourceFac
 import { ListenerIdentity } from './ListenerIdentity';
 import { ListenerEffects } from './ListenerEffects';
 import type { ListenerRule } from './rules/ListenerRules';
-import type { ResourceRule } from './rules/ResourceRule';
+import type { ResourceRule } from './rules/ResourceRules';
 
 function listenerHandleKey(value: Value): string {
     if (value instanceof ArkInstanceFieldRef && value.getBase().getName() === 'this') {

@@ -4,7 +4,10 @@ import fileio from '@ohos.fileio';
 import image from '@ohos.multimedia.image';
 import media from '@ohos.multimedia.media';
 import audio from '@ohos.multimedia.audio';
+import camera from '@ohos.multimedia.camera';
 import relationalStore from '@ohos.data.relationalStore';
+import rdb from '@ohos.data.rdb';
+import backgroundTaskManager from '@ohos.resourceschedule.backgroundTaskManager';
 export class PlatformCases {
     private firstPlayer?: media.AVPlayer;
     private secondPlayer?: media.AVPlayer;
@@ -45,10 +48,26 @@ export class PlatformCases {
     static packerRelease(): void { const h = image.createImagePacker(); h.release(); }
     static async playerLeak(): Promise<void> { const h = await media.createAVPlayer();  }
     static async playerRelease(): Promise<void> { const h = await media.createAVPlayer(); h.release(); }
+    static async recorderLeak(): Promise<void> { const h = await media.createAVRecorder(); }
+    static async recorderRelease(): Promise<void> { const h = await media.createAVRecorder(); await h.release(); }
+    static async videoPlayerLeak(): Promise<void> { const h = await media.createVideoPlayer(); }
+    static async videoPlayerRelease(): Promise<void> { const h = await media.createVideoPlayer(); await h.release(); }
+    static audioPlayerLeak(): void { const h = media.createAudioPlayer(); }
+    static audioPlayerRelease(): void { const h = media.createAudioPlayer(); h.release(); }
     static async rendererLeak(): Promise<void> { const h = await audio.createAudioRenderer();  }
     static async rendererRelease(): Promise<void> { const h = await audio.createAudioRenderer(); h.release(); }
     static async capturerLeak(): Promise<void> { const h = await audio.createAudioCapturer();  }
     static async capturerRelease(): Promise<void> { const h = await audio.createAudioCapturer(); h.release(); }
+    static captureSessionLeak(mgr: camera.CameraManager): void { const s = mgr.createCaptureSession(); }
+    static async captureSessionRelease(mgr: camera.CameraManager): Promise<void> { const s = mgr.createCaptureSession(); await s.release(); }
+    static cameraSessionLeak(mgr: camera.CameraManager): void { const s = mgr.createSession(0); }
+    static async cameraSessionRelease(mgr: camera.CameraManager): Promise<void> { const s = mgr.createSession(0); await s.release(); }
+    static cameraInputLeak(mgr: camera.CameraManager): void { const i = mgr.createCameraInput(0, 0); }
+    static async cameraInputRelease(mgr: camera.CameraManager): Promise<void> { const i = mgr.createCameraInput(0, 0); await i.close(); }
+    static async rdbResultLeak(store: rdb.RdbStore): Promise<void> { const rs = await store.query(); }
+    static async rdbResultRelease(store: rdb.RdbStore): Promise<void> { const rs = await store.query(); rs.close(); }
+    static suspendDelayLeak(): void { const info = backgroundTaskManager.requestSuspendDelay('sync', () => {}); }
+    static suspendDelayRelease(): void { const info = backgroundTaskManager.requestSuspendDelay('sync', () => {}); backgroundTaskManager.cancelSuspendDelay(info.requestId); }
     static async playerReleasedGuard(): Promise<number> {
         const player = await media.createAVPlayer();
         if (player.state === 'released') return 0;

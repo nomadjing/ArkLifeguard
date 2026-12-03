@@ -3,8 +3,8 @@ import type { ResourceAnalysisResult } from './ResourceResult';
 import { ReleaseObligationRunner } from './ReleaseObligationRunner';
 import { ListenerProblem, listenerContracts } from './ListenerProblem';
 import { resolveListenerRules, type ListenerRule } from './rules/ListenerRules';
-import type { ResourceRule } from './rules/ResourceRule';
-import { UNSUPPORTED_LISTENER_API_FAMILIES } from './rules/ListenerCapabilities';
+import { loadListenerRuleDefinitions } from './rules/RuleConfigLoader';
+import type { ResourceRule } from './rules/ResourceRules';
 import type { ReleaseOwner } from './OwnerBoundaryProblem';
 import type { DataflowSolver } from '../../ifds/DataflowSolver';
 import type { ResourceFact } from './ResourceFact';
@@ -18,19 +18,19 @@ export class ListenerRunner extends ReleaseObligationRunner {
         collectStatistics = false,
         owners: readonly ReleaseOwner[] = [],
         progressPath?: string,
+        configPath?: string,
     ) {
-        const resolved = rules === undefined ? resolveListenerRules(listenerScene) : undefined;
+        if (rules !== undefined && configPath !== undefined) {
+            throw new Error('不能同时指定 listenerRules 与 listenerRulesConfigPath');
+        }
+        const resolved = rules === undefined
+            ? resolveListenerRules(listenerScene, configPath ? loadListenerRuleDefinitions(configPath) : undefined)
+            : undefined;
         const selected = rules ?? resolved!.rules;
         super(listenerScene, listenerContracts(selected), collectStatistics, {
             label: 'Listener',
             scope: 'listener',
             unresolvedRuleIds: resolved?.unresolvedRuleIds ?? [],
-            unsupportedApiFamilies: [
-                ...UNSUPPORTED_LISTENER_API_FAMILIES,
-                'ambiguous receiver/event/callback identity',
-                'repeated registrations at one allocation site',
-                'asynchronous cancellation scheduling',
-            ],
         }, owners, progressPath);
         this.sourceRules = selected;
     }

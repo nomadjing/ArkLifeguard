@@ -34,8 +34,10 @@ export interface ProjectAnalysisOptions {
     runNullness?: boolean;
     runResourceAnalysis?: boolean;
     resourceRules?: readonly ResourceRule[];
+    resourceRulesConfigPath?: string;
     runListenerAnalysis?: boolean;
     listenerRules?: readonly ListenerRule[];
+    listenerRulesConfigPath?: string;
     maxAccessPathLength?: number;
     maxPropagationDepth?: number;
     collectSolverStatistics?: boolean;
@@ -171,7 +173,10 @@ export interface DummyMainRecord {
     uiCallbackCalls: number;
 }
 
-const DEFAULT_OPTIONS: Required<Omit<ProjectAnalysisOptions, 'sdkRoot' | 'sdkPaths' | 'resourceRules' | 'listenerRules'>> = {
+const DEFAULT_OPTIONS: Required<Omit<
+    ProjectAnalysisOptions,
+    'sdkRoot' | 'sdkPaths' | 'resourceRules' | 'resourceRulesConfigPath' | 'listenerRules' | 'listenerRulesConfigPath'
+>> = {
     inferTypes: true,
     extractUICallbacks: true,
     analyzeNavigation: true,
@@ -187,8 +192,14 @@ const DEFAULT_OPTIONS: Required<Omit<ProjectAnalysisOptions, 'sdkRoot' | 'sdkPat
 
 /** Builds one lifecycle entry and runs the selected independent checks. */
 export class ProjectAnalyzer {
-    private readonly options: Required<Omit<ProjectAnalysisOptions, 'sdkRoot' | 'sdkPaths' | 'resourceRules' | 'listenerRules'>> &
-        Pick<ProjectAnalysisOptions, 'sdkRoot' | 'sdkPaths' | 'resourceRules' | 'listenerRules'>;
+    private readonly options: Required<Omit<
+        ProjectAnalysisOptions,
+        'sdkRoot' | 'sdkPaths' | 'resourceRules' | 'resourceRulesConfigPath' | 'listenerRules' | 'listenerRulesConfigPath'
+    >> &
+        Pick<
+            ProjectAnalysisOptions,
+            'sdkRoot' | 'sdkPaths' | 'resourceRules' | 'resourceRulesConfigPath' | 'listenerRules' | 'listenerRulesConfigPath'
+        >;
     private readonly warnings: string[] = [];
 
     constructor(options: ProjectAnalysisOptions = {}) {
@@ -251,8 +262,14 @@ export class ProjectAnalyzer {
         };
         if (this.options.runResourceAnalysis) {
             try {
-                resourceResult = new ResourceRunner(scene, this.options.resourceRules,
-                    this.options.collectSolverStatistics, releaseOwners, this.options.solverProgressPath ? `${this.options.solverProgressPath}.resource.json` : undefined).runWithDummyMain(dummyMain);
+                resourceResult = new ResourceRunner(
+                    scene,
+                    this.options.resourceRules,
+                    this.options.collectSolverStatistics,
+                    releaseOwners,
+                    this.options.solverProgressPath ? `${this.options.solverProgressPath}.resource.json` : undefined,
+                    this.options.resourceRulesConfigPath,
+                ).runWithDummyMain(dummyMain);
             } catch (error) {
                 resourceResult = {
                     enabled: true, status: 'failed', success: false,
@@ -264,9 +281,27 @@ export class ProjectAnalyzer {
         const resourceAnalysis = Date.now() - resourceStart;
 
         const listenerStart = Date.now();
-        const listenerResult: ResourceAnalysisResult = this.options.runListenerAnalysis
-            ? new ListenerRunner(scene, this.options.listenerRules, this.options.collectSolverStatistics, releaseOwners, this.options.solverProgressPath ? `${this.options.solverProgressPath}.listener.json` : undefined).runWithDummyMain(dummyMain)
-            : { enabled: false, status: 'disabled', success: true, entryMethod: '', diagnostics: [] };
+        let listenerResult: ResourceAnalysisResult = {
+            enabled: false, status: 'disabled', success: true, entryMethod: '', diagnostics: [],
+        };
+        if (this.options.runListenerAnalysis) {
+            try {
+                listenerResult = new ListenerRunner(
+                    scene,
+                    this.options.listenerRules,
+                    this.options.collectSolverStatistics,
+                    releaseOwners,
+                    this.options.solverProgressPath ? `${this.options.solverProgressPath}.listener.json` : undefined,
+                    this.options.listenerRulesConfigPath,
+                ).runWithDummyMain(dummyMain);
+            } catch (error) {
+                listenerResult = {
+                    enabled: true, status: 'failed', success: false,
+                    entryMethod: dummyMain.getSignature().toString(), diagnostics: [],
+                    error: error instanceof Error ? error.message : String(error),
+                };
+            }
+        }
         const listenerAnalysis = Date.now() - listenerStart;
 
         const nullnessStart = Date.now();
@@ -572,6 +607,12 @@ export class ProjectAnalyzer {
             if (!Number.isInteger(value) || value < 1) {
                 throw new Error(`${name} must be a positive integer: ${value}`);
             }
+        }
+        if (this.options.resourceRules !== undefined && this.options.resourceRulesConfigPath !== undefined) {
+            throw new Error('resourceRules and resourceRulesConfigPath cannot be specified together');
+        }
+        if (this.options.listenerRules !== undefined && this.options.listenerRulesConfigPath !== undefined) {
+            throw new Error('listenerRules and listenerRulesConfigPath cannot be specified together');
         }
     }
 

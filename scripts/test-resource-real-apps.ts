@@ -17,7 +17,7 @@ import {
 } from '../src/application/ProjectAnalyzer';
 import type { IFDSSolverStatistics } from '../src/ifds';
 import type { LifecycleModelStatistics } from '../src/lifecycle';
-import { HARMONY_RESOURCE_DEFINITIONS, type ResourceAnalysisResult } from '../src/analysis/resourceleak';
+import { DEFAULT_RESOURCE_DEFINITIONS, type ResourceAnalysisResult } from '../src/analysis/resourceleak';
 
 type ProjectStatus = 'success' | 'failed' | 'timeout';
 
@@ -160,7 +160,7 @@ function sourceSnapshot(root: string): { sourceSha256: string; files: number } {
 }
 
 function provenance(options: Options): RealAppsReport['provenance'] {
-    const modules = new Set(HARMONY_RESOURCE_DEFINITIONS.flatMap(rule =>
+    const modules = new Set(DEFAULT_RESOURCE_DEFINITIONS.flatMap(rule =>
         [...rule.allocators, ...rule.releasers].map(api => api.module)));
     const sdkRuleFiles = [...modules].sort().flatMap(module => {
         const filename = path.join(options.sdkRoot, 'openharmony/ets/api', `${module}.d.ts`);

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Scene } from '../../src/adapter/arkanalyzer';
-import { ResourceRunner, resolveHarmonyResourceRules } from '../../src/analysis/resourceleak';
+import { ResourceRunner, resolveResourceRules } from '../../src/analysis/resourceleak';
 import { buildResourceScene, fixturePath } from '../helpers/buildScene';
 
 describe('image memory in unified resource obligations', () => {
@@ -65,7 +65,7 @@ describe('image memory in unified resource obligations', () => {
     it('fails for empty and invalid rules', () => {
         const method = entry(scene, 'MemoryCases', 'mixed');
         expect(new ResourceRunner(scene, []).runWithDummyMain(method).success).toBe(false);
-        const rules = resolveHarmonyResourceRules(scene).rules;
+        const rules = resolveResourceRules(scene).rules;
         expect(new ResourceRunner(scene, [{ ...rules[0], allocators: [] }]).runWithDummyMain(method).success).toBe(false);
     });
 });

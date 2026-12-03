@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Scene } from '../../src/adapter/arkanalyzer';
-import { ResourceRunner, resolveHarmonyResourceRules } from '../../src/analysis/resourceleak';
-import { HARMONY_RESOURCE_DEFINITIONS } from '../../src/analysis/resourceleak/rules/HarmonyResourceRules';
-import type { ResourceRule } from '../../src/analysis/resourceleak/rules/ResourceRule';
+import {
+    DEFAULT_RESOURCE_DEFINITIONS,
+    ResourceRunner,
+    resolveResourceRules,
+    type ResourceRule,
+} from '../../src/analysis/resourceleak';
 import { buildResourceScene, fixturePath } from '../helpers/buildScene';
 
-describe('HarmonyOS SDK resource rules', () => {
+describe('SDK resource rules', () => {
     let scene: Scene;
     beforeAll(() => {
         scene = buildResourceScene('platform', fixturePath('resource', 'platform-sdk'));
@@ -17,10 +20,10 @@ describe('HarmonyOS SDK resource rules', () => {
         return new ResourceRunner(scene, rules, true).runWithDummyMain(method);
     };
 
-    it('resolves all ten resource families against SDK declarations', () => {
-        const resolved = resolveHarmonyResourceRules(scene);
+    it('resolves all seventeen resource families against SDK declarations', () => {
+        const resolved = resolveResourceRules(scene);
         expect(resolved.unresolvedRuleIds).toEqual([]);
-        expect(resolved.rules).toHaveLength(10);
+        expect(resolved.rules).toHaveLength(17);
     });
 
     it('keeps asynchronous factory acquisition contexts through a shared owner return', () => {
@@ -39,8 +42,12 @@ describe('HarmonyOS SDK resource rules', () => {
         ['http', 'HttpRequestNotDestroyed'], ['file', 'FileNotClosed'],
         ['fileio', 'FileIONotClosed'], ['source', 'ImageSourceNotReleased'],
         ['pixel', 'PixelMapNotReleased'], ['packer', 'ImagePackerNotReleased'],
-        ['player', 'AVPlayerNotReleased'], ['renderer', 'AudioRendererNotReleased'],
-        ['capturer', 'AudioCapturerNotReleased'], ['result', 'ResultSetNotClosed'],
+        ['player', 'AVPlayerNotReleased'], ['recorder', 'AVRecorderNotReleased'],
+        ['videoPlayer', 'VideoPlayerNotReleased'], ['audioPlayer', 'AudioPlayerNotReleased'],
+        ['renderer', 'AudioRendererNotReleased'], ['capturer', 'AudioCapturerNotReleased'],
+        ['captureSession', 'CaptureSessionNotReleased'], ['cameraSession', 'CaptureSessionNotReleased'],
+        ['cameraInput', 'CameraInputNotClosed'], ['result', 'ResultSetNotClosed'],
+        ['rdbResult', 'RdbResultSetNotClosed'], ['suspendDelay', 'SuspendDelayNotCancelled'],
     ])('detects a missing release and accepts the matching release for %s', (name, ruleId) => {
         const leaking = run(`${name}Leak`);
         expect(leaking.status).toBe('success');
@@ -104,7 +111,7 @@ describe('HarmonyOS SDK resource rules', () => {
     });
 
     it('adds an SDK method predicate through the rule definition alone', () => {
-        const definitions = HARMONY_RESOURCE_DEFINITIONS.map(definition => definition.id !== 'ResultSetNotClosed'
+        const definitions = DEFAULT_RESOURCE_DEFINITIONS.map(definition => definition.id !== 'ResultSetNotClosed'
             ? definition
             : {
                 ...definition,
@@ -113,7 +120,7 @@ describe('HarmonyOS SDK resource rules', () => {
                     equals: false,
                 }],
             });
-        const { rules } = resolveHarmonyResourceRules(scene, definitions);
+        const { rules } = resolveResourceRules(scene, definitions);
         expect(run('resultMethodGuard').diagnostics).toMatchObject([{ ruleId: 'ResultSetNotClosed' }]);
         expect(run('resultMethodGuard', rules).diagnostics).toEqual([]);
         expect(run('resultClosedGuard', rules).diagnostics).toEqual([]);
@@ -161,7 +168,7 @@ describe('HarmonyOS SDK resource rules', () => {
         const method = scene.getMethods().find(method =>
             method.getDeclaringArkClass().getName() === 'PlatformCases' &&
             method.getName() === 'fileGuardedDescriptor');
-        const rules = resolveHarmonyResourceRules(scene).rules.map(rule => ({ ...rule, handleValidity: undefined }));
+        const rules = resolveResourceRules(scene).rules.map(rule => ({ ...rule, handleValidity: undefined }));
         expect(new ResourceRunner(scene, rules).runWithDummyMain(method!).diagnostics).toMatchObject([
             { reason: 'partially-released' },
         ]);

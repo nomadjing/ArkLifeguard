@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "HttpRequestNotDestroyed",
+      "allocators": [
+        { "module": "@ohos.net.http", "methods": ["createHttp"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.net.http", "owner": "HttpRequest", "methods": ["destroy"] }
+      ]
+    },
+    {
+      "id": "FileNotClosed",
+      "handleProperties": ["fd"],
+      "handleValidity": "non-negative",
+      "allocators": [
+        { "module": "@ohos.file.fs", "methods": ["openSync", "open"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.file.fs", "methods": ["closeSync", "close"], "handle": { "param": 0 } }
+      ]
+    },
+    {
+      "id": "FileIONotClosed",
+      "handleValidity": "non-negative",
+      "allocators": [
+        { "module": "@ohos.fileio", "methods": ["openSync", "open"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.fileio", "methods": ["closeSync", "close"], "handle": { "param": 0 } }
+      ]
+    },
+    {
+      "id": "ImageSourceNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.image", "methods": ["createImageSource"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.image", "owner": "ImageSource", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "PixelMapNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.image", "methods": ["createPixelMap", "createPixelMapSync"], "handle": "return" },
+        { "module": "@ohos.multimedia.image", "owner": "ImageSource", "methods": ["createPixelMap", "createPixelMapSync"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.image", "owner": "PixelMap", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "ImagePackerNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.image", "methods": ["createImagePacker"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.image", "owner": "ImagePacker", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "AVPlayerNotReleased",
+      "releasedWhen": [
+        { "property": "state", "equals": "released" }
+      ],
+      "allocators": [
+        { "module": "@ohos.multimedia.media", "methods": ["createAVPlayer"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.media", "owner": "AVPlayer", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "AVRecorderNotReleased",
+      "releasedWhen": [
+        { "property": "state", "equals": "released" }
+      ],
+      "allocators": [
+        { "module": "@ohos.multimedia.media", "methods": ["createAVRecorder"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.media", "owner": "AVRecorder", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "VideoPlayerNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.media", "methods": ["createVideoPlayer"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.media", "owner": "VideoPlayer", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "AudioPlayerNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.media", "methods": ["createAudioPlayer"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.media", "owner": "AudioPlayer", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "AudioRendererNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.audio", "methods": ["createAudioRenderer"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.audio", "owner": "AudioRenderer", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "AudioCapturerNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.audio", "methods": ["createAudioCapturer"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.audio", "owner": "AudioCapturer", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "CaptureSessionNotReleased",
+      "allocators": [
+        { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCaptureSession", "createSession"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.camera", "owner": "CaptureSession", "methods": ["release"] },
+        { "module": "@ohos.multimedia.camera", "owner": "Session", "methods": ["release"] }
+      ]
+    },
+    {
+      "id": "CameraInputNotClosed",
+      "allocators": [
+        { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCameraInput"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.camera", "owner": "CameraInput", "methods": ["close"] }
+      ]
+    },
+    {
+      "id": "ResultSetNotClosed",
+      "releasedWhen": [
+        { "property": "isClosed", "equals": true }
+      ],
+      "allocators": [
+        { "module": "@ohos.data.relationalStore", "owner": "RdbStore", "methods": ["query", "querySync", "querySql", "querySqlSync"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.data.relationalStore", "owner": "ResultSet", "methods": ["close"] }
+      ]
+    },
+    {
+      "id": "RdbResultSetNotClosed",
+      "releasedWhen": [
+        { "property": "isClosed", "equals": true }
+      ],
+      "allocators": [
+        { "module": "@ohos.data.rdb", "owner": "RdbStore", "methods": ["query", "querySql"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "data/rdb/resultSet", "owner": "ResultSet", "methods": ["close"] },
+        { "module": "@ohos.data.rdb", "owner": "ResultSet", "methods": ["close"] }
+      ]
+    },
+    {
+      "id": "SuspendDelayNotCancelled",
+      "handleProperties": ["requestId"],
+      "allocators": [
+        { "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["requestSuspendDelay"], "handle": "return" }
+      ],
+      "releasers": [
+        { "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["cancelSuspendDelay"], "handle": { "param": 0 } }
+      ]
+    }
+  ]
+}

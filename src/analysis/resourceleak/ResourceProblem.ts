@@ -37,7 +37,7 @@ import {
     resourceValueKey,
     uniqueResourceHandles,
 } from './ResourceFact';
-import type { ResourceApi, ResourceHandleLocation, ResourceReleasePredicate, ResourceRule } from './rules/ResourceRule';
+import type { ResourceApi, ResourceHandleLocation, ResourceReleasePredicate, ResourceRule } from './rules/ResourceRules';
 
 /** Rule-driven IFDS transfer functions. No global mutable allocation/release map is used. */
 export class ResourceProblem extends DataflowProblem<ResourceFact> {

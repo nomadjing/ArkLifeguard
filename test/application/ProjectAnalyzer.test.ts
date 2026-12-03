@@ -59,7 +59,7 @@ describe('ProjectAnalyzer module orchestration', () => {
         expect(result.summary.resourceLeaks).toBe(result.resourceAnalysis.diagnostics.length);
         expect(result.resourceAnalysis.coverage?.some(rule => rule.reachedAllocatorCalls > 0)).toBe(true);
         expect(result.resourceAnalysis.solverStatistics?.processedEdges).toBeGreaterThan(0);
-        expect(result.resourceAnalysis.unsupportedApiFamilies).toContain('Worker/ThreadWorker termination');
+        expect(result.resourceAnalysis).not.toHaveProperty('unsupportedApiFamilies');
         expect(result).not.toHaveProperty('newResourceAnalysis');
         expect(result.resourceAnalysis).not.toHaveProperty('methodLocal');
     });

@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "IntervalRegistration",
+      "file": "global.d.ts",
+      "on": ["setInterval"],
+      "off": ["clearInterval", "clearTimeout"],
+      "kind": "timer",
+      "registrar": "system",
+      "callbackIndex": 0
+    },
+    {
+      "id": "TimeoutRegistration",
+      "file": "global.d.ts",
+      "on": ["setTimeout"],
+      "off": ["clearTimeout", "clearInterval"],
+      "kind": "timer",
+      "registrar": "system",
+      "callbackIndex": 0,
+      "selfExpiring": true
+    },
+    {
+      "id": "EmitterRegistration",
+      "file": "@ohos.events.emitter.d.ts",
+      "on": ["on"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "system",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true
+    },
+    {
+      "id": "EmitterOnceRegistration",
+      "file": "@ohos.events.emitter.d.ts",
+      "on": ["once"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "system",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true,
+      "selfExpiring": true
+    },
+    {
+      "id": "EventHubRegistration",
+      "file": ["@ohos.app.ability.EventHub.d.ts", "application/EventHub.d.ts"],
+      "owner": "EventHub",
+      "on": ["on"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "receiver",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true
+    },
+    {
+      "id": "WindowRegistration",
+      "file": "@ohos.window.d.ts",
+      "owner": "Window",
+      "on": ["on"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "receiver",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true
+    },
+    {
+      "id": "WindowStageRegistration",
+      "file": "@ohos.window.d.ts",
+      "owner": "WindowStage",
+      "on": ["on"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "receiver",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true
+    },
+    {
+      "id": "DisplayRegistration",
+      "file": "@ohos.display.d.ts",
+      "on": ["on"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "system",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true
+    },
+    {
+      "id": "DataObjectRegistration",
+      "file": "@ohos.data.distributedDataObject.d.ts",
+      "owner": "DataObject",
+      "on": ["on"],
+      "off": ["off"],
+      "kind": "event",
+      "registrar": "receiver",
+      "callbackIndex": 1,
+      "eventIndex": 0,
+      "releaseEventIndex": 0,
+      "releaseCallbackIndex": 1,
+      "allowRemoveAll": true
+    }
+  ]
+}

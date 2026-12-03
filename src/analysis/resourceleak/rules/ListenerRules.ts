@@ -1,4 +1,9 @@
 import { ModelUtils, type MethodSignature, type Scene } from '../../../adapter/arkanalyzer';
+import {
+    loadListenerRuleDefinitions,
+    matchesSdkDeclarationFile,
+    type ListenerRuleDefinition,
+} from './RuleConfigLoader';
 
 export interface ListenerRule {
     readonly id: string;
@@ -13,41 +18,19 @@ export interface ListenerRule {
     readonly allowRemoveAll?: boolean;
     readonly selfExpiring?: boolean;
 }
-interface Definition extends Omit<ListenerRule, 'allocators' | 'releasers'> {
-    readonly file: string;
-    readonly owner: string;
-    readonly on: readonly string[];
-    readonly off: readonly string[];
-}
-const definitions: readonly Definition[] = [
-    { id: 'IntervalRegistration', file: 'global.d.ts', owner: '%dflt', on: ['setInterval'],
-        off: ['clearInterval', 'clearTimeout'],
-        kind: 'timer', registrar: 'system', callbackIndex: 0 },
-    { id: 'TimeoutRegistration', file: 'global.d.ts', owner: '%dflt', on: ['setTimeout'],
-        off: ['clearTimeout', 'clearInterval'],
-        kind: 'timer', registrar: 'system', callbackIndex: 0, selfExpiring: true },
-    { id: 'EmitterRegistration', file: '@ohos.events.emitter.d.ts', owner: '%dflt', on: ['on'], off: ['off'],
-        kind: 'event', registrar: 'system', callbackIndex: 1, eventIndex: 0, releaseEventIndex: 0,
-        releaseCallbackIndex: 1, allowRemoveAll: true },
-    { id: 'EmitterOnceRegistration', file: '@ohos.events.emitter.d.ts', owner: '%dflt', on: ['once'], off: ['off'],
-        kind: 'event', registrar: 'system', callbackIndex: 1, eventIndex: 0, releaseEventIndex: 0,
-        releaseCallbackIndex: 1, allowRemoveAll: true, selfExpiring: true },
-    { id: 'EventHubRegistration', file: '@ohos.app.ability.EventHub.d.ts', owner: 'EventHub', on: ['on'], off: ['off'],
-        kind: 'event', registrar: 'receiver', callbackIndex: 1, eventIndex: 0, releaseEventIndex: 0,
-        releaseCallbackIndex: 1, allowRemoveAll: true },
-    ...[
-        ['WindowRegistration', '@ohos.window.d.ts', 'Window'],
-        ['WindowStageRegistration', '@ohos.window.d.ts', 'WindowStage'],
-        ['DisplayRegistration', '@ohos.display.d.ts', '%dflt'],
-        ['DataObjectRegistration', '@ohos.data.distributedDataObject.d.ts', 'DataObject'],
-    ].map(([id, file, owner]): Definition => ({ id, file, owner, on: ['on'], off: ['off'],
-        kind: 'event', registrar: owner === '%dflt' ? 'system' : 'receiver', callbackIndex: 1,
-        eventIndex: 0, releaseEventIndex: 0, releaseCallbackIndex: 1, allowRemoveAll: true })),
-];
 
-export function resolveListenerRules(scene: Scene): {
-    rules: readonly ListenerRule[]; unresolvedRuleIds: readonly string[];
-} {
+export interface ListenerRuleResolution {
+    readonly rules: readonly ListenerRule[];
+    readonly unresolvedRuleIds: readonly string[];
+}
+
+/** Default listener registration contracts loaded from config/listener-rules.json. */
+export const DEFAULT_LISTENER_DEFINITIONS: readonly ListenerRuleDefinition[] = loadListenerRuleDefinitions();
+
+export function resolveListenerRules(
+    scene: Scene,
+    definitions: readonly ListenerRuleDefinition[] = DEFAULT_LISTENER_DEFINITIONS,
+): ListenerRuleResolution {
     const signatures = new Map<string, MethodSignature>();
     const sdk = new Set(scene.getSdkArkFiles().map(file => file.getFileSignature().toString()));
     for (const file of scene.getSdkArkFiles()) for (const cls of ModelUtils.getAllClassesInFile(file)) {
@@ -66,16 +49,22 @@ export function resolveListenerRules(scene: Scene): {
     for (const definition of definitions) {
         const candidates = [...signatures.values()].filter(signature => {
             const cls = signature.getDeclaringClassSignature();
-            const filename = cls.getDeclaringFileSignature().getFileName().replace(/\\/g, '/');
-            const matchesFile = filename.split('/').at(-1) === definition.file ||
-                (definition.id === 'EventHubRegistration' && filename.endsWith('/application/EventHub.d.ts'));
+            const filename = cls.getDeclaringFileSignature().getFileName();
+            const matchesFile = definition.files.some(pattern => matchesSdkDeclarationFile(filename, pattern));
             return matchesFile && cls.getClassName() === definition.owner;
         });
         const on = candidates.filter(signature => definition.on.includes(signature.getMethodSubSignature().getMethodName()));
         const off = candidates.filter(signature => definition.off.includes(signature.getMethodSubSignature().getMethodName()));
-        if (!on.length || !off.length) unresolvedRuleIds.push(definition.id);
-        else { const { file: _file, owner: _owner, on: _on, off: _off, ...rule } = definition;
-            rules.push({ ...rule, allocators: on.map(api => api.toString()), releasers: off.map(api => api.toString()) }); }
+        if (!on.length || !off.length) {
+            unresolvedRuleIds.push(definition.id);
+        } else {
+            const { files: _files, owner: _owner, on: _on, off: _off, ...rule } = definition;
+            rules.push({
+                ...rule,
+                allocators: on.map(api => api.toString()),
+                releasers: off.map(api => api.toString()),
+            });
+        }
     }
     return { rules, unresolvedRuleIds };
 }

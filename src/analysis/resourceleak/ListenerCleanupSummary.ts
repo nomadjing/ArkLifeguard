@@ -21,7 +21,7 @@ import {
 import { resourceValueKey, type RegistrationIdentity } from './ResourceFact';
 import { ListenerIdentity } from './ListenerIdentity';
 import type { ReleaseOwner } from './OwnerBoundaryProblem';
-import type { ResourceRule } from './rules/ResourceRule';
+import type { ResourceRule } from './rules/ResourceRules';
 
 function tokenKey(value: Value | undefined): string | undefined {
     if (!value) return undefined;

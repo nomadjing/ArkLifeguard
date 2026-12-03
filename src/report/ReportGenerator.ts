@@ -61,9 +61,8 @@ export class ReportGenerator {
                 `  创建：${this.locationText(item.allocation)}`, `  边界：${this.locationText(item.boundary)}`);
             for (const event of item.evidence.slice(1, -1)) lines.push(`  关键节点：${this.locationText(event)}`);
         }
-        if (resource.enabled) {
-            if (resource.unresolvedRuleIds?.length) lines.push(`未解析规则：${resource.unresolvedRuleIds.join(', ')}。`);
-            if (resource.unsupportedApiFamilies?.length) lines.push(`未支持的 API 家族：${resource.unsupportedApiFamilies.join(', ')}。`);
+        if (resource.enabled && resource.unresolvedRuleIds?.length) {
+            lines.push(`未解析规则：${resource.unresolvedRuleIds.join(', ')}。`);
         }
         lines.push(...this.listenerLines(result, markdown), '', heading('空指针诊断'), '');
         if (!result.nullness.enabled) lines.push('未启用空指针分析。');
@@ -105,7 +104,6 @@ export class ReportGenerator {
             `- ${item.ruleId}：${item.reason}`,
             `  注册：${this.locationText(item.allocation)}；边界：${this.locationText(item.boundary)}`);
         if (listener.unresolvedRuleIds?.length) lines.push(`未解析规则：${listener.unresolvedRuleIds.join(', ')}。`);
-        if (listener.unsupportedApiFamilies?.length) lines.push(`覆盖限制：${listener.unsupportedApiFamilies.join(', ')}。`);
         return lines;
     }
 

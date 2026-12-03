@@ -210,4 +210,45 @@ describe('ArkLifeguard CLI', () => {
             'nullness,unknown',
         ])).toBe(1);
     });
+
+    it('accepts custom --resource-rules and --listener-rules JSON config files', async () => {
+        const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-cli-rules-'));
+        try {
+            const resourceConfig = path.join(directory, 'resource-rules.json');
+            const listenerConfig = path.join(directory, 'listener-rules.json');
+            fs.writeFileSync(resourceConfig, JSON.stringify({
+                schemaVersion: 1,
+                rules: [{
+                    id: 'CustomHttpLeak',
+                    allocators: [{ module: '@ohos.net.http', methods: ['createHttp'], handle: 'return' }],
+                    releasers: [{ module: '@ohos.net.http', owner: 'HttpRequest', methods: ['destroy'] }],
+                }],
+            }));
+            fs.writeFileSync(listenerConfig, JSON.stringify({
+                schemaVersion: 1,
+                extends: 'default',
+                disabledRuleIds: ['TimeoutRegistration'],
+                rules: [],
+            }));
+            const code = await runCLI([
+                'node', 'arklifeguard', 'analyze',
+                fixturePath('resource', 'sdk-app'),
+                '--sdk', fixturePath('resource', 'platform-sdk'),
+                '--checks', 'resource,listener',
+                '--resource-rules', resourceConfig,
+                '--listener-rules', listenerConfig,
+                '--format', 'json',
+            ]);
+            expect(code).toBe(0);
+            const report = JSON.parse(output.mock.calls.map(call => call.join(' '))
+                .find(value => value.startsWith('{')) ?? '{}');
+            expect(report.resourceAnalysis.ruleIds).toEqual(['CustomHttpLeak']);
+            expect(report.resourceAnalysis.diagnostics).toMatchObject([{ ruleId: 'CustomHttpLeak' }]);
+            expect(report.listenerAnalysis.ruleIds).not.toContain('TimeoutRegistration');
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+            output.mockRestore();
+        }
+    });
 });

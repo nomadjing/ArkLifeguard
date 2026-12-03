@@ -31,6 +31,8 @@ interface AnalyzeCliOptions {
     navigation: boolean;
     uiCallbacks: boolean;
     checks: AnalysisCheck[];
+    resourceRules?: string;
+    listenerRules?: string;
     maxAccessPathLength: number;
     maxPropagationDepth: number;
     lifecycleReport?: string;
@@ -65,6 +67,8 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
             '--checks <checks>',
             'checks to run: all, nullness, resource, listener, or a comma-separated list'
         ).argParser(parseChecks).default(['nullness', 'resource', 'listener'] as AnalysisCheck[], 'all'))
+        .option('--resource-rules <path>', 'path to a JSON resource rules configuration file')
+        .option('--listener-rules <path>', 'path to a JSON listener rules configuration file')
         .option('--max-access-path-length <n>', 'maximum nullness access-path length', positiveInteger, 5)
         .option('--max-propagation-depth <n>', 'maximum nullness fact propagation depth', positiveInteger, 40)
         .option('--lifecycle-report <path>', 'write lifecycle modeling details to a separate JSON report')
@@ -85,7 +89,9 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
                     extractUICallbacks: options.uiCallbacks,
                     runNullness,
                     runResourceAnalysis,
+                    ...(options.resourceRules ? { resourceRulesConfigPath: path.resolve(options.resourceRules) } : {}),
                     runListenerAnalysis: selectedChecks.has('listener'),
+                    ...(options.listenerRules ? { listenerRulesConfigPath: path.resolve(options.listenerRules) } : {}),
                     maxAccessPathLength: options.maxAccessPathLength,
                     maxPropagationDepth: options.maxPropagationDepth,
                     collectSolverStatistics: options.ifdsStats !== undefined,
