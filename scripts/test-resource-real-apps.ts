@@ -15,6 +15,7 @@ import {
     ProjectAnalyzer,
     type DummyMainRecord,
 } from '../src/application/ProjectAnalyzer';
+import { analysisDefaults } from '../src/analysis/AnalysisDefaults';
 import type { IFDSSolverStatistics } from '../src/ifds';
 import type { LifecycleModelStatistics } from '../src/lifecycle';
 import { DEFAULT_RESOURCE_DEFINITIONS, type ResourceAnalysisResult } from '../src/analysis/resourceleak';
@@ -290,7 +291,7 @@ function parseArgs(args: string[]): Options {
     realAppsRoot = path.resolve(realAppsRoot);
     return {
         realAppsRoot,
-        sdkRoot: sdkRoot ?? path.resolve(realAppsRoot, '../sdk/default'),
+        sdkRoot: sdkRoot ?? path.resolve(realAppsRoot, '..', analysisDefaults.sdkRoot),
         analysis,
         projects,
         outputPath,

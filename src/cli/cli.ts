@@ -12,6 +12,7 @@ import {
     Option,
 } from 'commander';
 import { ProjectAnalysisOptions, ProjectAnalyzer } from '../application';
+import { analysisDefaults, defaultSdkRoot } from '../analysis/AnalysisDefaults';
 import {
     LifecycleReportGenerator,
     ReportFormat,
@@ -58,7 +59,7 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
         .option('-o, --output <path>', 'write the report to a file')
         .addOption(new Option('-f, --format <format>', 'report format')
             .choices(['json', 'text', 'html', 'markdown']).default('text'))
-        .option('--sdk-root <path>', 'SDK root containing openharmony/ets and/or hms/ets')
+        .option('--sdk-root <path>', `SDK root containing openharmony/ets and/or hms/ets (default: ${defaultSdkRoot})`)
         .option('--sdk <path>', 'ETS SDK directory; repeatable', collect, [])
         .option('--no-infer-types', 'skip ArkAnalyzer type inference')
         .option('--no-navigation', 'skip navigation relationship collection')
@@ -69,13 +70,16 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
         ).argParser(parseChecks).default(['nullness', 'resource', 'listener'] as AnalysisCheck[], 'all'))
         .option('--resource-rules <path>', 'path to a JSON resource rules configuration file')
         .option('--listener-rules <path>', 'path to a JSON listener rules configuration file')
-        .option('--max-access-path-length <n>', 'maximum nullness access-path length', positiveInteger, 5)
-        .option('--max-propagation-depth <n>', 'maximum nullness fact propagation depth', positiveInteger, 40)
+        .option('--max-access-path-length <n>', 'maximum nullness access-path length', positiveInteger,
+            analysisDefaults.nullness.maxAccessPathLength)
+        .option('--max-propagation-depth <n>', 'maximum nullness fact propagation depth', positiveInteger,
+            analysisDefaults.nullness.maxPropagationDepth)
         .option('--lifecycle-report <path>', 'write lifecycle modeling details to a separate JSON report')
         .option('--ifds-stats <path>', 'collect resource/listener IFDS statistics and write a separate JSON report')
         .option('--ifds-progress <prefix>', 'write live resource/listener solver snapshots with this path prefix')
         .option('--title <title>', 'custom report title')
-        .option('-v, --verbose', 'show lifecycle analysis logs', false)
+        .option('-v, --verbose', 'show lifecycle analysis logs', analysisDefaults.verbose)
+        .option('--no-verbose', 'hide lifecycle analysis logs')
         .action(async (projectPath: string, options: AnalyzeCliOptions) => {
             try {
                 const selectedChecks = new Set(options.checks);

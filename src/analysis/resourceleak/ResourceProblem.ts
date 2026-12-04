@@ -16,6 +16,7 @@ import {
     Value,
 } from '../../adapter/arkanalyzer';
 import { DataflowProblem, FlowFunction } from '../../ifds/DataflowProblem';
+import { analysisDefaults } from '../AnalysisDefaults';
 import {
     getCallbackParameterLocal,
     isBuiltinPromiseInvoke,
@@ -61,7 +62,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     private readonly objectIds = new ObjectIdMap();
     private readonly factKeys = new WeakMap<ResourceFact, string>();
     private readonly factHashes = new WeakMap<ResourceFact, number>();
-    private readonly maxCallDepth = 4;
+    private readonly maxCallDepth = analysisDefaults.obligations.maxCallDepth;
 
     constructor(
         private readonly entryPoint: Stmt,

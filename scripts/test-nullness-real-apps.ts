@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { Sdk } from '../src/adapter/arkanalyzer';
 import { buildApplicationScene } from '../src/application/ApplicationScene';
+import { analysisDefaults } from '../src/analysis/AnalysisDefaults';
 import type { IFDSSolverStatistics } from '../src/ifds';
 import {
     NullnessAnalysisRunner,
@@ -135,13 +136,13 @@ function help(): void {
         '  --timeout-ms <n>          Per-project timeout; default: 600000',
         '  --ifds-stats              Collect IFDS solver time and counters',
         '  --lifecycle-root-only     Disable module-initializer/framework-sink roots',
-        '  --max-access-path-length <n> Maximum tracked field depth; default: 5',
-        '  --max-propagation-depth <n> Maximum fact propagation depth; default: 40',
+        `  --max-access-path-length <n> Maximum tracked field depth; default: ${analysisDefaults.nullness.maxAccessPathLength}`,
+        `  --max-propagation-depth <n> Maximum fact propagation depth; default: ${analysisDefaults.nullness.maxPropagationDepth}`,
         '  --list                    List projects from meta.json without analyzing',
         '  -h, --help                Show this help',
         '',
         `Default HarmonyRealApps root: ${defaultRealAppsRoot}`,
-        'Default SDK root: <HarmonyRealApps root>/../sdk/default',
+        `Default SDK root: ${path.resolve(defaultRealAppsRoot, '..', analysisDefaults.sdkRoot)}`,
         '',
         'Examples:',
         '  npm run test:nullness:real-apps -- --project OxHornCampus',
@@ -174,10 +175,10 @@ function parseArgs(args: string[]): Options {
     let timeoutMs = 600_000;
     let collectSolverStatistics = false;
     let lifecycleRootOnly = false;
-    let maxAccessPathLength = 5;
+    let maxAccessPathLength = analysisDefaults.nullness.maxAccessPathLength;
     // Real projects can contain recursive framework/task call chains. A bound of
     // 40 retained the same AnimeZ diagnostics as 60 while avoiding context blow-up.
-    let maxPropagationDepth = 40;
+    let maxPropagationDepth = analysisDefaults.nullness.maxPropagationDepth;
     let limit: number | undefined;
     let listOnly = false;
     let workerProject: string | undefined;
@@ -293,7 +294,7 @@ function parseArgs(args: string[]): Options {
     }
 
     realAppsRoot = path.resolve(realAppsRoot);
-    const resolvedSdkRoot = sdkRoot ?? path.resolve(realAppsRoot, '../sdk/default');
+    const resolvedSdkRoot = sdkRoot ?? path.resolve(realAppsRoot, '..', analysisDefaults.sdkRoot);
     return {
         realAppsRoot,
         sdkRoot: resolvedSdkRoot,

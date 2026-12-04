@@ -46,6 +46,7 @@ import {
 } from '../../adapter/arkanalyzer';
 import { ArkAssignStmt, ArkIfStmt, ArkReturnStmt, ArkThrowStmt, Stmt } from '../../adapter/arkanalyzer';
 import { DataflowProblem, FlowFunction } from '../../ifds';
+import { analysisDefaults } from '../AnalysisDefaults';
 import { resolveProjectMethods } from '../../ifds/CallResolver';
 import {
     findCapturedClosureRef,
@@ -151,13 +152,14 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
         this.cfgIndices = metadata.cfgIndices;
         this.callBindings = metadata.callBindings;
         this.reassignedLocals = metadata.reassignedLocals;
+        const defaults = analysisDefaults.nullness;
         this.config = {
-            maxAccessPathLength: config.maxAccessPathLength ?? 5,
-            maxPropagationDepth: config.maxPropagationDepth ?? 100,
-            recursiveSccWidening: config.recursiveSccWidening ?? true,
-            recursiveSccAccessPathLength: config.recursiveSccAccessPathLength ?? 2,
-            largeProjectWideningThreshold: config.largeProjectWideningThreshold ?? 5000,
-            largeProjectAccessPathLength: config.largeProjectAccessPathLength ?? 2,
+            maxAccessPathLength: config.maxAccessPathLength ?? defaults.maxAccessPathLength,
+            maxPropagationDepth: config.maxPropagationDepth ?? defaults.standaloneMaxPropagationDepth,
+            recursiveSccWidening: config.recursiveSccWidening ?? defaults.recursiveSccWidening,
+            recursiveSccAccessPathLength: config.recursiveSccAccessPathLength ?? defaults.recursiveSccAccessPathLength,
+            largeProjectWideningThreshold: config.largeProjectWideningThreshold ?? defaults.largeProjectWideningThreshold,
+            largeProjectAccessPathLength: config.largeProjectAccessPathLength ?? defaults.largeProjectAccessPathLength,
         };
         this.reporter = new NullnessReporter({
             sourceSemantics,

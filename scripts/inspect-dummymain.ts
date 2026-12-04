@@ -9,12 +9,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Sdk } from 'arkanalyzer/lib/Config';
 import { SourceMethodPrinter } from 'arkanalyzer/lib/';
 import { Stmt } from 'arkanalyzer/lib/core/base/Stmt';
 import type { ArkMethod } from 'arkanalyzer/lib/core/model/ArkMethod';
 import { buildApplicationScene } from '../src/application/ApplicationScene';
+import { defaultSdkRoot } from '../src/analysis/AnalysisDefaults';
 import {
     createLifecycleModelCreator,
 } from '../src/lifecycle/LifecycleModelEntry';
@@ -28,10 +28,6 @@ interface Options {
     sdkPaths: string[];
     inferTypes: boolean;
 }
-
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const projectRoot = path.resolve(scriptDir, '..');
-const defaultSdkRoot = path.join(projectRoot, 'sdk/default');
 
 function help(): void {
     console.log([
@@ -47,7 +43,7 @@ function help(): void {
         '',
         `Default SDK root: ${defaultSdkRoot}`,
         'Explicit --sdk-root or --sdk options override the default.',
-        'The sdk/ directory is git-ignored; after cloning, copy the SDK to sdk/default',
+        'After cloning, copy the SDK to the configured default SDK root',
         'or provide its location with --sdk-root/--sdk.',
         '',
         'Example:',
@@ -150,7 +146,7 @@ function discoverSdks(options: Options): Sdk[] {
         if (!options.sdkRoot && options.sdkPaths.length === 0) {
             throw new Error(
                 `Default SDK not found below ${defaultSdkRoot}. ` +
-                'The sdk/ directory is not tracked by git; copy the SDK to sdk/default ' +
+                'Copy the SDK to the configured default SDK root ' +
                 'or pass --sdk-root <path> / --sdk <ets-path>.'
             );
         }

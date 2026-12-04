@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { runCLI } from '../../src/cli';
+import { analysisDefaults } from '../../src/analysis/AnalysisDefaults';
+import { ReportGenerator } from '../../src/report';
 import { fixturePath } from '../helpers/buildScene';
 
 describe('ArkLifeguard CLI', () => {
@@ -22,6 +24,34 @@ describe('ArkLifeguard CLI', () => {
             '--max-propagation-depth',
             '0',
         ])).toBe(1);
+    });
+
+    it('uses configured analysis defaults and allows explicit CLI overrides', async () => {
+        const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        const generate = vi.spyOn(ReportGenerator.prototype, 'generate');
+        const sdk = fixturePath('resource', 'platform-sdk');
+        const argv = ['node', 'arklifeguard', 'analyze', fixturePath('resource', 'retention-app'),
+            '--sdk', sdk, '--sdk-root', '/unused-sdk-root', '--checks', 'resource'];
+        try {
+            expect(await runCLI(argv)).toBe(0);
+            const defaults = generate.mock.calls[0][0].settings;
+            expect(defaults.sdkPaths).toContain(sdk);
+            expect(defaults.bounds).toEqual({
+                maxAccessPathLength: analysisDefaults.nullness.maxAccessPathLength,
+                maxPropagationDepth: analysisDefaults.nullness.maxPropagationDepth,
+            });
+            expect(defaults.resourceBounds.maxCallDepth).toBe(analysisDefaults.obligations.maxCallDepth);
+            expect(defaults.listenerBounds?.maxCallDepth).toBe(analysisDefaults.obligations.maxCallDepth);
+
+            expect(await runCLI([...argv, '--max-access-path-length', '3', '--max-propagation-depth', '20',
+                '--verbose', '--no-verbose'])).toBe(0);
+            expect(generate.mock.calls[1][0].settings.bounds).toEqual({
+                maxAccessPathLength: 3, maxPropagationDepth: 20,
+            });
+        } finally {
+            generate.mockRestore();
+            output.mockRestore();
+        }
     });
 
     it('selects only resource analysis and emits compact JSON results', async () => {

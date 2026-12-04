@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildApplicationScene } from './ApplicationScene';
+import { analysisDefaults, defaultSdkRoot } from '../analysis/AnalysisDefaults';
 import { Scene, Sdk } from '../adapter/arkanalyzer';
 import {
     AbilityInfo,
@@ -183,11 +184,11 @@ const DEFAULT_OPTIONS: Required<Omit<
     runNullness: true,
     runResourceAnalysis: true,
     runListenerAnalysis: false,
-    maxAccessPathLength: 5,
-    maxPropagationDepth: 40,
+    maxAccessPathLength: analysisDefaults.nullness.maxAccessPathLength,
+    maxPropagationDepth: analysisDefaults.nullness.maxPropagationDepth,
     collectSolverStatistics: false,
     solverProgressPath: '',
-    verbose: false,
+    verbose: analysisDefaults.verbose,
 };
 
 /** Builds one lifecycle entry and runs the selected independent checks. */
@@ -361,8 +362,8 @@ export class ProjectAnalyzer {
                     maxAccessPathLength: this.options.maxAccessPathLength,
                     maxPropagationDepth: this.options.maxPropagationDepth,
                 },
-                resourceBounds: { maxCallDepth: 4 },
-                listenerBounds: { maxCallDepth: 4 },
+                resourceBounds: { maxCallDepth: analysisDefaults.obligations.maxCallDepth },
+                listenerBounds: { maxCallDepth: analysisDefaults.obligations.maxCallDepth },
                 boundEnforcement: {
                     maxAccessPathLength: 'enforced',
                     maxPropagationDepth: 'enforced',
@@ -427,9 +428,8 @@ export class ProjectAnalyzer {
 
     private discoverSdks(): Sdk[] {
         const explicitPaths = this.options.sdkPaths?.map(sdk => path.resolve(sdk)) ?? [];
-        const defaultRoot = path.resolve(__dirname, '../../sdk/default');
         const sdkRoot = explicitPaths.length === 0
-            ? path.resolve(this.options.sdkRoot ?? defaultRoot)
+            ? path.resolve(this.options.sdkRoot ?? defaultSdkRoot)
             : undefined;
         const candidates: Array<[string, string]> = sdkRoot
             ? [

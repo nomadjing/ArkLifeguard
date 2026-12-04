@@ -1,0 +1,16 @@
+{
+  "verbose": false,
+  "sdkRoot": "sdk/default",
+  "obligations": {
+    "maxCallDepth": 4
+  },
+  "nullness": {
+    "maxAccessPathLength": 5,
+    "maxPropagationDepth": 40,
+    "standaloneMaxPropagationDepth": 100,
+    "recursiveSccWidening": true,
+    "recursiveSccAccessPathLength": 2,
+    "largeProjectWideningThreshold": 5000,
+    "largeProjectAccessPathLength": 2
+  }
+}
