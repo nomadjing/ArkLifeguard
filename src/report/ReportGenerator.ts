@@ -21,7 +21,6 @@ export class ReportGenerator {
     }
 
     private compactJson(result: ProjectAnalysisResult): object {
-        const { solverStatistics: _statistics, ...resource } = result.resourceAnalysis;
         return {
             schemaVersion: result.schemaVersion, analysisKind: result.analysisKind,
             status: result.status, project: result.project,
@@ -35,8 +34,8 @@ export class ReportGenerator {
                 diagnostics: result.nullness.diagnostics,
                 ...(result.nullness.error ? { error: result.nullness.error } : {}),
             },
-            resourceAnalysis: resource,
-            ...(result.listenerAnalysis ? { listenerAnalysis: this.compactListener(result.listenerAnalysis) } : {}),
+            resourceAnalysis: this.compactObligationModule(result.resourceAnalysis),
+            ...(result.listenerAnalysis ? { listenerAnalysis: this.compactObligationModule(result.listenerAnalysis) } : {}),
             duration: { total: result.duration.total }, warnings: result.warnings, errors: result.errors,
         };
     }
@@ -60,9 +59,6 @@ export class ReportGenerator {
             lines.push(`- ${item.ruleId}：${item.reason}`,
                 `  创建：${this.locationText(item.allocation)}`, `  边界：${this.locationText(item.boundary)}`);
             for (const event of item.evidence.slice(1, -1)) lines.push(`  关键节点：${this.locationText(event)}`);
-        }
-        if (resource.enabled && resource.unresolvedRuleIds?.length) {
-            lines.push(`未解析规则：${resource.unresolvedRuleIds.join(', ')}。`);
         }
         lines.push(...this.listenerLines(result, markdown), '', heading('空指针诊断'), '');
         if (!result.nullness.enabled) lines.push('未启用空指针分析。');
@@ -88,9 +84,14 @@ export class ReportGenerator {
 </head><body><h1>${title}</h1>${body}</body></html>`;
     }
 
-    private compactListener(listener: NonNullable<ProjectAnalysisResult['listenerAnalysis']>): object {
-        const { solverStatistics: _statistics, ...result } = listener;
-        return result;
+    private compactObligationModule(module: ProjectAnalysisResult['resourceAnalysis']): object {
+        return {
+            enabled: module.enabled,
+            status: module.status,
+            success: module.success,
+            diagnostics: module.diagnostics,
+            ...(module.error ? { error: module.error } : {}),
+        };
     }
 
     private listenerLines(result: ProjectAnalysisResult, markdown: boolean): string[] {
@@ -103,7 +104,6 @@ export class ReportGenerator {
         for (const item of listener.diagnostics) lines.push(
             `- ${item.ruleId}：${item.reason}`,
             `  注册：${this.locationText(item.allocation)}；边界：${this.locationText(item.boundary)}`);
-        if (listener.unresolvedRuleIds?.length) lines.push(`未解析规则：${listener.unresolvedRuleIds.join(', ')}。`);
         return lines;
     }
 

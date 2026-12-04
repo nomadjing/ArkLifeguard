@@ -38,6 +38,9 @@ describe('listener registration cleanup obligations without capture analysis', (
         expect(eventHub.allocators.some(signature => signature.includes('/application/EventHub.d.ts'))).toBe(true);
         expect(eventHub.releasers.some(signature => signature.includes('/application/EventHub.d.ts'))).toBe(true);
         expect(rules.unresolvedRuleIds).toContain('WindowRegistration');
+        const result = run('EventUnrelatedHelper');
+        expect(result.status).toBe('success');
+        expect(result).not.toHaveProperty('unresolvedRuleIds');
     });
     it('bypasses unrelated opaque helpers without declaring the registration safe', () => {
         const result = run('EventUnrelatedHelper');

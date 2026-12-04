@@ -2,17 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ProjectAnalysisResult } from '../application';
 
+export interface SolverModuleStatistics {
+    enabled: boolean;
+    success: boolean;
+    status: ProjectAnalysisResult['resourceAnalysis']['status'];
+    ruleIds?: readonly string[];
+    reachedStatements?: number;
+    reachedFacts?: number;
+    propagationStatistics?: ProjectAnalysisResult['resourceAnalysis']['propagationStatistics'];
+    coverage?: ProjectAnalysisResult['resourceAnalysis']['coverage'];
+    statistics: ProjectAnalysisResult['resourceAnalysis']['solverStatistics'] | null;
+}
+
 export interface SolverStatisticsReport {
     schemaVersion: 2;
     reportKind: 'ifds-solver-statistics';
     project: ProjectAnalysisResult['project'];
-    listenerAnalysis?: SolverStatisticsReport['resourceAnalysis'];
-    resourceAnalysis: {
-        enabled: boolean;
-        success: boolean;
-        status: ProjectAnalysisResult['resourceAnalysis']['status'];
-        statistics: ProjectAnalysisResult['resourceAnalysis']['solverStatistics'] | null;
-    };
+    listenerAnalysis?: SolverModuleStatistics;
+    resourceAnalysis: SolverModuleStatistics;
 }
 
 /** Writes developer-only IFDS aggregate statistics separately from user reports. */
@@ -22,18 +29,8 @@ export class SolverStatisticsReportGenerator {
             schemaVersion: 2,
             reportKind: 'ifds-solver-statistics',
             project: result.project,
-            ...(result.listenerAnalysis ? { listenerAnalysis: {
-                enabled: result.listenerAnalysis.enabled,
-                success: result.listenerAnalysis.success,
-                statistics: result.listenerAnalysis.solverStatistics ?? null,
-                status: result.listenerAnalysis.status,
-            } } : {}),
-            resourceAnalysis: {
-                enabled: result.resourceAnalysis.enabled,
-                success: result.resourceAnalysis.success,
-                statistics: result.resourceAnalysis.solverStatistics ?? null,
-                status: result.resourceAnalysis.status,
-            },
+            ...(result.listenerAnalysis ? { listenerAnalysis: this.moduleStatistics(result.listenerAnalysis) } : {}),
+            resourceAnalysis: this.moduleStatistics(result.resourceAnalysis),
         };
         const content = JSON.stringify(report, null, 2);
         if (outputPath) {
@@ -42,5 +39,19 @@ export class SolverStatisticsReportGenerator {
             fs.writeFileSync(resolved, content, 'utf8');
         }
         return content;
+    }
+
+    private moduleStatistics(module: ProjectAnalysisResult['resourceAnalysis']): SolverModuleStatistics {
+        return {
+            enabled: module.enabled,
+            success: module.success,
+            status: module.status,
+            ...(module.ruleIds ? { ruleIds: module.ruleIds } : {}),
+            ...(module.reachedStatements !== undefined ? { reachedStatements: module.reachedStatements } : {}),
+            ...(module.reachedFacts !== undefined ? { reachedFacts: module.reachedFacts } : {}),
+            ...(module.propagationStatistics ? { propagationStatistics: module.propagationStatistics } : {}),
+            ...(module.coverage ? { coverage: module.coverage } : {}),
+            statistics: module.solverStatistics ?? null,
+        };
     }
 }

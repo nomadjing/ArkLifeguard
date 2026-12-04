@@ -77,9 +77,12 @@ describe('ArkLifeguard CLI', () => {
             enabled: true,
             success: true,
         });
-        expect(JSON.parse(json ?? '{}').resourceAnalysis.ruleIds).toContain('HttpRequestNotDestroyed');
+        expect(JSON.parse(json ?? '{}').resourceAnalysis).not.toHaveProperty('ruleIds');
+        expect(JSON.parse(json ?? '{}').resourceAnalysis).not.toHaveProperty('coverage');
         expect(JSON.parse(json ?? '{}').summary.resourceLeaks).toBe(1);
-        expect(JSON.parse(json ?? '{}').resourceAnalysis.diagnostics).toHaveLength(1);
+        expect(JSON.parse(json ?? '{}').resourceAnalysis.diagnostics).toMatchObject([{
+            ruleId: 'HttpRequestNotDestroyed',
+        }]);
         expect(JSON.parse(json ?? '{}')).not.toHaveProperty('newResourceAnalysis');
         expect(JSON.parse(json ?? '{}').nullness).toMatchObject({ enabled: false });
         output.mockRestore();
@@ -197,6 +200,51 @@ describe('ArkLifeguard CLI', () => {
         }
     });
 
+    it('uses configured report paths and lets the CLI override IFDS stats and report output', async () => {
+        const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-configured-stats-'));
+        const reportPath = path.join(directory, 'report.json');
+        const statisticsPath = path.join(directory, 'statistics.json');
+        const overrideReport = path.join(directory, 'override-report.json');
+        const overrideStatistics = path.join(directory, 'override-stats.json');
+        const argv = ['node', 'arklifeguard', 'analyze', fixturePath('resource', 'retention-app'),
+            '--sdk', fixturePath('resource', 'platform-sdk'), '--checks', 'resource', '--format', 'json'];
+        vi.resetModules();
+        vi.doMock('../../src/analysis/AnalysisDefaults', async importOriginal => {
+            const defaults = await importOriginal<typeof import('../../src/analysis/AnalysisDefaults')>();
+            return {
+                ...defaults,
+                analysisDefaults: { ...defaults.analysisDefaults, output: reportPath, ifdsStats: true,
+                    ifdsStatsOutput: statisticsPath },
+            };
+        });
+        try {
+            const { runCLI: runConfiguredCLI } = await import('../../src/cli/index.js');
+            expect(await runConfiguredCLI([...argv, '--no-ifds-stats', '-o', overrideReport])).toBe(0);
+            expect(fs.existsSync(statisticsPath)).toBe(false);
+            expect(fs.existsSync(reportPath)).toBe(false);
+            expect(fs.existsSync(overrideReport)).toBe(true);
+
+            expect(await runConfiguredCLI([...argv, '--ifds-stats', overrideStatistics])).toBe(0);
+            expect(fs.existsSync(statisticsPath)).toBe(false);
+            expect(fs.existsSync(overrideStatistics)).toBe(true);
+            expect(fs.existsSync(reportPath)).toBe(true);
+
+            expect(await runConfiguredCLI(argv)).toBe(0);
+            const statistics = JSON.parse(fs.readFileSync(statisticsPath, 'utf8'));
+            expect(statistics.resourceAnalysis.statistics.processedEdges).toBeGreaterThan(0);
+
+            fs.unlinkSync(statisticsPath);
+            expect(await runConfiguredCLI([...argv, '--no-ifds-stats', '--ifds-stats'])).toBe(0);
+            expect(fs.existsSync(statisticsPath)).toBe(true);
+        } finally {
+            vi.doUnmock('../../src/analysis/AnalysisDefaults');
+            vi.resetModules();
+            fs.rmSync(directory, { recursive: true, force: true });
+            output.mockRestore();
+        }
+    });
+
     it('writes lifecycle details to a separate report', async () => {
         const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
         const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-lifecycle-'));
@@ -261,6 +309,7 @@ describe('ArkLifeguard CLI', () => {
                 disabledRuleIds: ['TimeoutRegistration'],
                 rules: [],
             }));
+            const statsPath = path.join(directory, 'ifds-stats.json');
             const code = await runCLI([
                 'node', 'arklifeguard', 'analyze',
                 fixturePath('resource', 'sdk-app'),
@@ -268,14 +317,18 @@ describe('ArkLifeguard CLI', () => {
                 '--checks', 'resource,listener',
                 '--resource-rules', resourceConfig,
                 '--listener-rules', listenerConfig,
+                '--ifds-stats', statsPath,
                 '--format', 'json',
             ]);
             expect(code).toBe(0);
             const report = JSON.parse(output.mock.calls.map(call => call.join(' '))
                 .find(value => value.startsWith('{')) ?? '{}');
-            expect(report.resourceAnalysis.ruleIds).toEqual(['CustomHttpLeak']);
+            expect(report.resourceAnalysis).not.toHaveProperty('ruleIds');
+            expect(report.resourceAnalysis).not.toHaveProperty('coverage');
             expect(report.resourceAnalysis.diagnostics).toMatchObject([{ ruleId: 'CustomHttpLeak' }]);
-            expect(report.listenerAnalysis.ruleIds).not.toContain('TimeoutRegistration');
+            const stats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+            expect(stats.resourceAnalysis.ruleIds).toEqual(['CustomHttpLeak']);
+            expect(stats.listenerAnalysis.ruleIds).not.toContain('TimeoutRegistration');
         } finally {
             fs.rmSync(directory, { recursive: true, force: true });
             output.mockRestore();

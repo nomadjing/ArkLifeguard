@@ -45,7 +45,6 @@ export class ListenerRunner extends ResourceRunner {
             {
                 label: 'Listener',
                 scope: 'listener',
-                unresolvedRuleIds: resolved?.unresolvedRuleIds ?? [],
             },
         );
         this.sourceRules = selected;

@@ -616,7 +616,8 @@ async function main(): Promise<void> {
             `  ${record.status.toUpperCase()} candidates=${options.analysis === 'listener'
                 ? (record.listenerLeakCount ?? 0) : record.resourceLeakCount} ` +
             `unknown=${record.unknownOwnershipCount} ` +
-            `allocators=${record.reachedAllocatorCalls}/${record.matchedAllocatorCalls} time=${record.totalTimeMs}ms ` +
+            `allocators=${options.collectSolverStatistics
+                ? `${record.reachedAllocatorCalls}/${record.matchedAllocatorCalls}` : 'n/a'} time=${record.totalTimeMs}ms ` +
             `lifecycle=${record.lifecycleModelingTimeMs}ms ` +
             `${options.analysis === 'listener' ? 'listener' : 'resource'}=` +
             `${options.analysis === 'listener' ? (record.listenerAnalysisTimeMs ?? 0) : record.resourceAnalysisTimeMs}ms ` +

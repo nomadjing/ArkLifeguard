@@ -89,7 +89,6 @@ const result: ProjectAnalysisResult = {
             allocation: { filePath: '/project/Index.ets', line: 20, col: 5 },
             boundary: { filePath: '/project/Index.ets', line: 30, col: 1 }, evidence: [],
         }], reachedStatements: 8, reachedFacts: 10,
-        unresolvedRuleIds: ['AudioRendererNotReleased'],
     },
     duration: {
         sceneBuilding: 100,
@@ -155,6 +154,15 @@ describe('ReportGenerator', () => {
             settings: { ...result.settings, collectSolverStatistics: true },
             resourceAnalysis: {
                 ...result.resourceAnalysis,
+                ruleIds: ['FileNotClosed'],
+                coverage: [{
+                    ruleId: 'FileNotClosed',
+                    allocatorCalls: 1,
+                    reachedAllocatorCalls: 1,
+                    releaserCalls: 0,
+                    reachedReleaserCalls: 0,
+                    allocations: [{ filePath: '/project/Index.ets', line: 20, col: 5, reached: true }],
+                }],
                 solverStatistics: {
                     scheduling: 'later-edge-worklist',
                     solveTimeMs: 12,
@@ -182,6 +190,9 @@ describe('ReportGenerator', () => {
         const report = JSON.parse(new SolverStatisticsReportGenerator().generate(withStatistics));
         expect(report.reportKind).toBe('ifds-solver-statistics');
         expect(report.resourceAnalysis.statistics.duplicateEdgesSkipped).toBe(2);
+        expect(report.resourceAnalysis.ruleIds).toEqual(['FileNotClosed']);
+        expect(report.resourceAnalysis.reachedStatements).toBe(8);
+        expect(report.resourceAnalysis.coverage).toHaveLength(1);
         expect(report).not.toHaveProperty('abilities');
         expect(report).not.toHaveProperty('components');
 
@@ -189,6 +200,11 @@ describe('ReportGenerator', () => {
             format: 'json',
         }));
         expect(userReport.resourceAnalysis).not.toHaveProperty('solverStatistics');
+        expect(userReport.resourceAnalysis).not.toHaveProperty('coverage');
+        expect(userReport.resourceAnalysis).not.toHaveProperty('ruleIds');
+        expect(userReport.resourceAnalysis).not.toHaveProperty('entryMethod');
+        expect(userReport.resourceAnalysis).not.toHaveProperty('reachedStatements');
+        expect(userReport.resourceAnalysis).not.toHaveProperty('reachedFacts');
     });
 
     it('keeps the default JSON report focused on diagnostics', () => {
@@ -235,7 +251,8 @@ describe('ReportGenerator', () => {
         expect(report).toContain('FileNotClosed');
         expect(report).toContain('unreleased');
         expect(report).toContain('/project/Index.ets');
-        expect(report).toContain('AudioRendererNotReleased');
+        expect(report).not.toContain('unresolvedRuleIds');
+        expect(report).not.toContain('未解析规则');
         expect(report).not.toContain('方法内资源');
     });
 

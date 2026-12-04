@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-    ArkAwaitExpr,
-    ArkCastExpr,
     ArkInstanceFieldRef,
     ArkMethod,
     ArkReturnStmt,
@@ -13,10 +11,12 @@ import {
 } from '../../adapter/arkanalyzer';
 import { DataflowSolver } from '../../ifds/DataflowSolver';
 import { InterproceduralCFG } from '../../ifds/icfg/InterproceduralCFG';
+import { getStatementLocation, unwrapAwaitAndCast } from '../../utils/arkIR';
+import { collectResourceCoverage } from './ResourceCoverage';
 import { ResourceFact, hasResourceHandle } from './ResourceFact';
 import { ResourceProblem } from './ResourceProblem';
 import { OwnerBoundaryProblem, type ReleaseOwner } from './OwnerBoundaryProblem';
-import type { ResourceAnalysisResult, ResourceDiagnostic, ResourceLeakReason, ResourceLocation } from './ResourceResult';
+import type { ResourceAnalysisResult, ResourceDiagnostic, ResourceLeakReason } from './ResourceResult';
 import { resolveResourceRules, type ResourceRule } from './rules/ResourceRules';
 import { loadResourceRuleDefinitions } from './rules/RuleConfigLoader';
 
@@ -29,7 +29,6 @@ interface ExitFact {
 export interface RunnerMetadata {
     readonly label: string;
     readonly scope: 'resource' | 'listener';
-    readonly unresolvedRuleIds: readonly string[];
 }
 
 export interface DiagnosticReleaseMatcher {
@@ -67,7 +66,6 @@ export class ResourceRunner {
         this.metadata = metadata ?? {
             label: '资源',
             scope: 'resource',
-            unresolvedRuleIds: resolved?.unresolvedRuleIds ?? [],
         };
     }
 
@@ -81,7 +79,6 @@ export class ResourceRunner {
                 entryMethod,
                 ruleIds: [],
                 diagnostics: [],
-                unresolvedRuleIds: this.metadata.unresolvedRuleIds,
                 error: `${this.metadata.label}分析没有可用规则；请检查 SDK 解析或提供有效规则。`,
             };
         }
@@ -152,6 +149,7 @@ export class ResourceRunner {
                 facts.push(edge.edgeEnd.fact);
                 byStatement.set(statement, facts);
             }
+            const propagationStatistics = this.collectStatistics ? problem.getPropagationStatistics() : undefined;
             return {
                 enabled: true,
                 status: 'success',
@@ -159,42 +157,15 @@ export class ResourceRunner {
                 entryMethod,
                 ruleIds: this.rules.map(rule => rule.id),
                 diagnostics: this.collectDiagnostics(byStatement, dummyMain, icfg, exceptionalExits),
-                reachedStatements: byStatement.size,
-                reachedFacts: [...byStatement.values()].reduce((sum, facts) => sum + facts.length, 0),
-                unresolvedRuleIds: this.metadata.unresolvedRuleIds,
-                solverStatistics: solver.getStatistics(),
-                propagationStatistics: this.collectStatistics ? problem.getPropagationStatistics() : undefined,
-                coverage: this.rules.map(rule => {
-                    const allocators = new Set(rule.allocators.map(api => api.methodSignature));
-                    const releasers = new Set(rule.releasers.map(api => api.methodSignature));
-                    const allocations = [];
-                    let releaserCalls = 0;
-                    let reachedReleaserCalls = 0;
-                    for (const method of this.scene.getMethods()) {
-                        for (const stmt of method.getCfg()?.getStmts() ?? []) {
-                            const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-                            if (!signature) continue;
-                            if (allocators.has(signature)) {
-                                allocations.push({
-                                    ...this.location(stmt),
-                                    reached: byStatement.has(stmt),
-                                });
-                            }
-                            if (releasers.has(signature)) {
-                                releaserCalls++;
-                                if (byStatement.has(stmt)) reachedReleaserCalls++;
-                            }
-                        }
-                    }
-                    return {
-                        ruleId: rule.id,
-                        allocatorCalls: allocations.length,
-                        reachedAllocatorCalls: allocations.filter(site => site.reached).length,
-                        releaserCalls,
-                        reachedReleaserCalls,
-                        allocations,
-                    };
-                }),
+                ...(this.collectStatistics
+                    ? {
+                          reachedStatements: byStatement.size,
+                          reachedFacts: [...byStatement.values()].reduce((sum, facts) => sum + facts.length, 0),
+                          solverStatistics: solver.getStatistics(),
+                          ...(propagationStatistics ? { propagationStatistics } : {}),
+                          coverage: collectResourceCoverage(this.scene, this.rules, stmt => byStatement.has(stmt)),
+                      }
+                    : {}),
             };
         } catch (error) {
             return {
@@ -204,7 +175,6 @@ export class ResourceRunner {
                 entryMethod,
                 ruleIds: this.rules.map(rule => rule.id),
                 diagnostics: [],
-                unresolvedRuleIds: this.metadata.unresolvedRuleIds,
                 error: error instanceof Error ? error.message : String(error),
             };
         }
@@ -361,11 +331,11 @@ export class ResourceRunner {
                         ? 'partially-released'
                         : 'unreleased';
             const reason = matcher.formatReason(rawReason);
-            const allocation = this.location(fact.allocationSite!);
-            const boundary = this.location(exit);
+            const allocation = getStatementLocation(fact.allocationSite!);
+            const boundary = getStatementLocation(exit);
             const evidence = [allocation];
-            if (fact.failureSite && fact.failureSite !== exit) evidence.push(this.location(fact.failureSite));
-            if (fact.eventSite) evidence.push(this.location(fact.eventSite));
+            if (fact.failureSite && fact.failureSite !== exit) evidence.push(getStatementLocation(fact.failureSite));
+            if (fact.eventSite) evidence.push(getStatementLocation(fact.eventSite));
             evidence.push(boundary);
             diagnostics.push({
                 ruleId: fact.ruleId,
@@ -392,13 +362,7 @@ export class ResourceRunner {
     }
 
     private transferredAtExit(exit: Stmt, fact: ResourceFact, nonRoot: boolean): boolean {
-        if (exit instanceof ArkReturnStmt) {
-            let returned = exit.getOp();
-            while (returned instanceof ArkAwaitExpr || returned instanceof ArkCastExpr) {
-                returned = returned instanceof ArkAwaitExpr ? returned.getPromise() : returned.getOp();
-            }
-            if (hasResourceHandle(fact.handles, returned)) return true;
-        }
+        if (exit instanceof ArkReturnStmt && hasResourceHandle(fact.handles, unwrapAwaitAndCast(exit.getOp()))) return true;
         // A receiver field stays owned by the containing object. The caller's
         // continuation will decide whether it is eventually released.
         return nonRoot && fact.handles.some(handle => handle instanceof ArkInstanceFieldRef && handle.getBase().toString() === 'this');
@@ -431,26 +395,5 @@ export class ResourceRunner {
             }
         }
         return reentered;
-    }
-
-    private location(stmt: Stmt): ResourceLocation {
-        const method = stmt.getCfg()?.getDeclaringMethod();
-        const position = stmt.getOriginFullPosition();
-        const line = position?.getFirstLine() ?? 0;
-        const col = position?.getFirstCol() ?? 0;
-        const fallback =
-            line > 0 && col > 0
-                ? undefined
-                : method
-                      ?.getCfg()
-                      ?.getStmts()
-                      .map(candidate => candidate.getOriginFullPosition())
-                      .filter(candidate => (candidate?.getFirstLine() ?? 0) > 0)
-                      .at(-1);
-        return {
-            filePath: method?.getDeclaringArkFile()?.getFilePath() || `[synthetic] ${method?.getSignature().toString() ?? 'unknown'}`,
-            line: line > 0 ? line : (fallback?.getFirstLine() ?? 0),
-            col: col > 0 ? col : (fallback?.getFirstCol() ?? 0),
-        };
     }
 }

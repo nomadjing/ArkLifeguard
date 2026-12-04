@@ -43,6 +43,10 @@ describe('ProjectAnalyzer module orchestration', () => {
         expect(result.dummyMain.edges).toBeGreaterThan(0);
         expect(result.nullness.success).toBe(true);
         expect(result.resourceAnalysis).toMatchObject({ enabled: true, status: 'success', success: true });
+        expect(result.resourceAnalysis.coverage).toBeUndefined();
+        expect(result.resourceAnalysis.reachedStatements).toBeUndefined();
+        expect(result.resourceAnalysis.reachedFacts).toBeUndefined();
+        expect(result.resourceAnalysis.solverStatistics).toBeUndefined();
         expect(result.settings.bounds).toEqual({ maxAccessPathLength: 4, maxPropagationDepth: 30 });
         expect(result.settings.resourceBounds).toEqual({ maxCallDepth: 4 });
         expect(result.settings).not.toHaveProperty('resourceEngine');
@@ -65,7 +69,8 @@ describe('ProjectAnalyzer module orchestration', () => {
     });
 
     it('does not apply SDK obligations to same-named project APIs', async () => {
-        const result = await new ProjectAnalyzer({ sdkPaths: [fixturePath('sdk')], runNullness: false })
+        const result = await new ProjectAnalyzer({ sdkPaths: [fixturePath('sdk')], runNullness: false,
+            collectSolverStatistics: true })
             .analyze(fixturePath('resource', 'source-sink'));
         expect(result.resourceAnalysis).toMatchObject({ enabled: true, success: true, diagnostics: [] });
         expect(result.resourceAnalysis.coverage?.every(rule => rule.reachedAllocatorCalls === 0)).toBe(true);

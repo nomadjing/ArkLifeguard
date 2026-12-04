@@ -25,16 +25,23 @@ function readBoolean(value: unknown, key: string): boolean {
     return value;
 }
 
+function readPath(value: unknown, key: string): string {
+    if (typeof value !== 'string' || value.trim() === '') {
+        throw new Error(`${configPath}: ${key} must be a non-empty path`);
+    }
+    return value;
+}
+
 const config = readObject(JSON.parse(fs.readFileSync(configPath, 'utf8')), 'config');
 const obligations = readObject(config.obligations, 'obligations');
 const nullness = readObject(config.nullness, 'nullness');
-if (typeof config.sdkRoot !== 'string' || config.sdkRoot.trim() === '') {
-    throw new Error(`${configPath}: sdkRoot must be a non-empty path`);
-}
 
 export const analysisDefaults = {
-    sdkRoot: config.sdkRoot,
+    sdkRoot: readPath(config.sdkRoot, 'sdkRoot'),
     verbose: readBoolean(config.verbose, 'verbose'),
+    output: config.output == null ? null : readPath(config.output, 'output'),
+    ifdsStats: readBoolean(config.ifdsStats, 'ifdsStats'),
+    ifdsStatsOutput: readPath(config.ifdsStatsOutput, 'ifdsStatsOutput'),
     obligations: {
         maxCallDepth: readPositiveInteger(obligations.maxCallDepth, 'obligations.maxCallDepth'),
     },

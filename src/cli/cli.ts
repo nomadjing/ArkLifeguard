@@ -37,7 +37,7 @@ interface AnalyzeCliOptions {
     maxAccessPathLength: number;
     maxPropagationDepth: number;
     lifecycleReport?: string;
-    ifdsStats?: string;
+    ifdsStats: boolean | string;
     ifdsProgress?: string;
     title?: string;
     verbose: boolean;
@@ -56,7 +56,7 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
     const analyzeCommand = program.command('analyze')
         .description('Analyze a source project with the selected independent checks')
         .argument('<project-path>', 'HarmonyOS project directory')
-        .option('-o, --output <path>', 'write the report to a file')
+        .option('-o, --output <path>', 'write the report to a file', analysisDefaults.output ?? undefined)
         .addOption(new Option('-f, --format <format>', 'report format')
             .choices(['json', 'text', 'html', 'markdown']).default('text'))
         .option('--sdk-root <path>', `SDK root containing openharmony/ets and/or hms/ets (default: ${defaultSdkRoot})`)
@@ -75,13 +75,18 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
         .option('--max-propagation-depth <n>', 'maximum nullness fact propagation depth', positiveInteger,
             analysisDefaults.nullness.maxPropagationDepth)
         .option('--lifecycle-report <path>', 'write lifecycle modeling details to a separate JSON report')
-        .option('--ifds-stats <path>', 'collect resource/listener IFDS statistics and write a separate JSON report')
+        .option('--ifds-stats [path]', 'collect resource/listener IFDS statistics and write a separate JSON report',
+            analysisDefaults.ifdsStats)
+        .option('--no-ifds-stats', 'disable resource/listener IFDS statistics')
         .option('--ifds-progress <prefix>', 'write live resource/listener solver snapshots with this path prefix')
         .option('--title <title>', 'custom report title')
         .option('-v, --verbose', 'show lifecycle analysis logs', analysisDefaults.verbose)
         .option('--no-verbose', 'hide lifecycle analysis logs')
         .action(async (projectPath: string, options: AnalyzeCliOptions) => {
             try {
+                const statisticsPath = options.ifdsStats
+                    ? path.resolve(typeof options.ifdsStats === 'string' ? options.ifdsStats : analysisDefaults.ifdsStatsOutput)
+                    : undefined;
                 const selectedChecks = new Set(options.checks);
                 const runNullness = selectedChecks.has('nullness');
                 const runResourceAnalysis = selectedChecks.has('resource');
@@ -98,7 +103,7 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
                     ...(options.listenerRules ? { listenerRulesConfigPath: path.resolve(options.listenerRules) } : {}),
                     maxAccessPathLength: options.maxAccessPathLength,
                     maxPropagationDepth: options.maxPropagationDepth,
-                    collectSolverStatistics: options.ifdsStats !== undefined,
+                    collectSolverStatistics: statisticsPath !== undefined,
                     solverProgressPath: options.ifdsProgress ? path.resolve(options.ifdsProgress) : undefined,
                     verbose: options.verbose,
                 };
@@ -119,8 +124,7 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
                     new LifecycleReportGenerator().generate(result, lifecyclePath);
                     console.log(`Lifecycle modeling report written to: ${lifecyclePath}`);
                 }
-                if (options.ifdsStats) {
-                    const statisticsPath = path.resolve(options.ifdsStats);
+                if (statisticsPath) {
                     new SolverStatisticsReportGenerator().generate(result, statisticsPath);
                     console.log(`IFDS statistics report written to: ${statisticsPath}`);
                 }
