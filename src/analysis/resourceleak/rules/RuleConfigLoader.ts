@@ -16,6 +16,7 @@ export type ResourceReleasePredicateDefinition =
 
 export interface ResourceRuleDefinition {
     readonly id: string;
+    readonly enable?: boolean;
     readonly allocators: readonly ResourceSelectorDefinition[];
     readonly releasers: readonly ResourceSelectorDefinition[];
     readonly releasedWhen?: readonly ResourceReleasePredicateDefinition[];
@@ -45,7 +46,7 @@ export const DEFAULT_LISTENER_RULES_CONFIG_PATH = path.resolve(__dirname, '../..
 
 const ROOT_KEYS = new Set(['schemaVersion', 'extends', 'disabledRuleIds', 'rules']);
 const RESOURCE_RULE_KEYS = new Set([
-    'id', 'allocators', 'releasers', 'releasedWhen', 'handleProperties', 'handleValidity', 'releaseByNullify',
+    'id', 'enable', 'allocators', 'releasers', 'releasedWhen', 'handleProperties', 'handleValidity', 'releaseByNullify',
 ]);
 const RESOURCE_SELECTOR_KEYS = new Set(['module', 'owner', 'methods', 'handle']);
 const RESOURCE_ALLOCATOR_KEYS = new Set([...RESOURCE_SELECTOR_KEYS, 'callback']);
@@ -66,7 +67,8 @@ export function matchesSdkDeclarationFile(declaringFileName: string, selectorFil
 }
 
 export function loadResourceRuleDefinitions(configPath = DEFAULT_RESOURCE_RULES_CONFIG_PATH): readonly ResourceRuleDefinition[] {
-    return loadConfigChain(path.resolve(configPath), DEFAULT_RESOURCE_RULES_CONFIG_PATH, '资源规则配置', parseResourceRuleItem, new Set());
+    return loadConfigChain(path.resolve(configPath), DEFAULT_RESOURCE_RULES_CONFIG_PATH, '资源规则配置', parseResourceRuleItem, new Set())
+        .filter(rule => rule.enable !== false);
 }
 
 export function parseResourceRuleDefinitions(raw: unknown, sourceLabel = '资源规则配置'): readonly ResourceRuleDefinition[] {
@@ -74,7 +76,7 @@ export function parseResourceRuleDefinitions(raw: unknown, sourceLabel = '资源
     const base = parsed.extendsTarget
         ? resolveExtendsBase(parsed.extendsTarget, undefined, DEFAULT_RESOURCE_RULES_CONFIG_PATH, sourceLabel, parseResourceRuleItem, new Set())
         : [];
-    return mergeRuleDefinitions(base, parsed.disabledRuleIds, parsed.rules);
+    return mergeRuleDefinitions(base, parsed.disabledRuleIds, parsed.rules).filter(rule => rule.enable !== false);
 }
 
 export function loadListenerRuleDefinitions(configPath = DEFAULT_LISTENER_RULES_CONFIG_PATH): readonly ListenerRuleDefinition[] {
@@ -193,6 +195,7 @@ function parseResourceRuleItem(raw: unknown, context: string): ResourceRuleDefin
     const item = expectRecord(raw, context, RESOURCE_RULE_KEYS);
     const id = expectNonEmptyString(item.id, `${context}.id`);
     const ruleContext = `${context}(${id})`;
+    const enable = item.enable !== undefined ? expectBoolean(item.enable, `${ruleContext}.enable`) : undefined;
     const releaseByNullify = item.releaseByNullify !== undefined
         ? expectBoolean(item.releaseByNullify, `${ruleContext}.releaseByNullify`)
         : undefined;
@@ -218,6 +221,7 @@ function parseResourceRuleItem(raw: unknown, context: string): ResourceRuleDefin
         : undefined;
     return {
         id,
+        ...(enable !== undefined ? { enable } : {}),
         allocators,
         releasers,
         ...(releasedWhen ? { releasedWhen } : {}),

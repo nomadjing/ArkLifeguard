@@ -76,6 +76,42 @@ describe('RuleConfigLoader', () => {
         expect(extended).toHaveLength(18);
     });
 
+    it('applies resource enable flags after merging inherited rules', () => {
+        const rule = {
+            allocators: [{ module: '@ohos.net.http', methods: ['createHttp'] }],
+            releasers: [{ module: '@ohos.net.http', owner: 'HttpRequest', methods: ['destroy'] }],
+        };
+        const config = {
+            schemaVersion: 1,
+            extends: 'default',
+            rules: [
+                { ...rule, id: 'HttpRequestNotDestroyed', enable: false },
+                { ...rule, id: 'DisabledCustomHttp', enable: false },
+                { ...rule, id: 'EnabledCustomHttp', enable: true },
+                { ...rule, id: 'ImplicitlyEnabledCustomHttp' },
+            ],
+        };
+        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-resource-config-'));
+        try {
+            const configPath = path.join(tempDir, 'resource.json');
+            fs.writeFileSync(configPath, JSON.stringify(config));
+            const loaded = loadResourceRuleDefinitions(configPath);
+            expect(loaded).toEqual(parseResourceRuleDefinitions(config));
+            const ids = loaded.map(item => item.id);
+            expect(ids).not.toContain('HttpRequestNotDestroyed');
+            expect(ids).not.toContain('DisabledCustomHttp');
+            expect(ids).toContain('EnabledCustomHttp');
+            expect(ids).toContain('ImplicitlyEnabledCustomHttp');
+            expect(ids).toContain('FileNotClosed');
+        } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        }
+        expect(() => parseResourceRuleDefinitions({
+            schemaVersion: 1,
+            rules: [{ ...rule, id: 'InvalidEnable', enable: 'false' }],
+        })).toThrow('.enable 必须为布尔值');
+    });
+
     it('supports extending listener rules from a custom file path and detects circular inheritance', () => {
         const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-rule-config-'));
         try {

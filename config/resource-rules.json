@@ -3,6 +3,7 @@
   "rules": [
     {
       "id": "HttpRequestNotDestroyed",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.net.http", "methods": ["createHttp"], "handle": "return" }
       ],
@@ -12,6 +13,7 @@
     },
     {
       "id": "FileNotClosed",
+      "enable": true,
       "handleProperties": ["fd"],
       "handleValidity": "non-negative",
       "allocators": [
@@ -23,6 +25,7 @@
     },
     {
       "id": "FileIONotClosed",
+      "enable": true,
       "handleValidity": "non-negative",
       "allocators": [
         { "module": "@ohos.fileio", "methods": ["openSync", "open"], "handle": "return", "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 } }
@@ -33,6 +36,7 @@
     },
     {
       "id": "ImageSourceNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.image", "methods": ["createImageSource"], "handle": "return" }
       ],
@@ -42,6 +46,7 @@
     },
     {
       "id": "PixelMapNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.image", "methods": ["createPixelMap", "createPixelMapSync"], "handle": "return", "callback": { "argumentIndex": 2, "resultIndex": 1, "errorIndex": 0 } },
         { "module": "@ohos.multimedia.image", "owner": "ImageSource", "methods": ["createPixelMap", "createPixelMapSync"], "handle": "return", "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 } }
@@ -52,6 +57,7 @@
     },
     {
       "id": "ImagePackerNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.image", "methods": ["createImagePacker"], "handle": "return" }
       ],
@@ -61,6 +67,7 @@
     },
     {
       "id": "AVPlayerNotReleased",
+      "enable": true,
       "releasedWhen": [
         { "property": "state", "equals": "released" }
       ],
@@ -73,6 +80,7 @@
     },
     {
       "id": "AVRecorderNotReleased",
+      "enable": true,
       "releasedWhen": [
         { "property": "state", "equals": "released" }
       ],
@@ -85,6 +93,7 @@
     },
     {
       "id": "VideoPlayerNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.media", "methods": ["createVideoPlayer"], "handle": "return", "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 } }
       ],
@@ -94,6 +103,7 @@
     },
     {
       "id": "AudioPlayerNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.media", "methods": ["createAudioPlayer"], "handle": "return" }
       ],
@@ -103,6 +113,7 @@
     },
     {
       "id": "AudioRendererNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.audio", "methods": ["createAudioRenderer"], "handle": "return", "callback": { "argumentIndex": 1, "resultIndex": 1, "errorIndex": 0 } }
       ],
@@ -112,6 +123,7 @@
     },
     {
       "id": "AudioCapturerNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.audio", "methods": ["createAudioCapturer"], "handle": "return", "callback": { "argumentIndex": 1, "resultIndex": 1, "errorIndex": 0 } }
       ],
@@ -121,6 +133,7 @@
     },
     {
       "id": "CaptureSessionNotReleased",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCaptureSession", "createSession"], "handle": "return" }
       ],
@@ -131,6 +144,7 @@
     },
     {
       "id": "CameraInputNotClosed",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCameraInput"], "handle": "return" }
       ],
@@ -140,6 +154,7 @@
     },
     {
       "id": "ResultSetNotClosed",
+      "enable": true,
       "releasedWhen": [
         { "property": "isClosed", "equals": true }
       ],
@@ -152,6 +167,7 @@
     },
     {
       "id": "RdbResultSetNotClosed",
+      "enable": true,
       "releasedWhen": [
         { "property": "isClosed", "equals": true }
       ],
@@ -165,6 +181,7 @@
     },
     {
       "id": "SuspendDelayNotCancelled",
+      "enable": true,
       "handleProperties": ["requestId"],
       "allocators": [
         { "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["requestSuspendDelay"], "handle": "return" }
@@ -175,6 +192,7 @@
     },
     {
       "id": "AVSessionNotDestroyed",
+      "enable": true,
       "allocators": [
         { "module": "@ohos.multimedia.avsession", "methods": ["createAVSession"], "handle": "return", "callback": { "argumentIndex": 3, "resultIndex": 1, "errorIndex": 0 } }
       ],
