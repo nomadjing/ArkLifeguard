@@ -1,30 +1,15 @@
 import {
+    ArkArrayRef,
     ArkAssignStmt,
     ArkAwaitExpr,
-    ArkArrayRef,
-    ArkCastExpr,
-    ArkInstanceFieldRef,
-    ArkInstanceInvokeExpr,
     ArkIfStmt,
+    ArkInstanceFieldRef,
     ArkMethod,
-    ArkParameterRef,
     ArkReturnStmt,
     ArkStaticFieldRef,
     GlobalRef,
-    ArkThisRef,
-    ArkUnopExpr,
     Local,
     ModifierType,
-    BooleanConstant,
-    StringConstant,
-    ClassType,
-    ClosureFieldRef,
-    FunctionType,
-    LexicalEnvType,
-    NumberType,
-    NumberConstant,
-    RelationalBinaryOperator,
-    UnaryOperator,
     NullConstant,
     Stmt,
     UndefinedConstant,
@@ -32,13 +17,38 @@ import {
 } from '../../adapter/arkanalyzer';
 import { DataflowProblem, FlowFunction } from '../../ifds/DataflowProblem';
 import {
+    getCallbackParameterLocal,
+    isBuiltinPromiseInvoke,
+    isDirectCallee,
+    isParameterOrThisRef,
+    unwrapAwaitAndCast,
+} from '../../utils/arkIR';
+import { hashString, ObjectIdMap } from '../../utils/identity';
+import {
+    evaluateCallbackSuccessCondition,
+    evaluateValidHandleCondition,
+} from './ResourceConditions';
+import {
     hasResourceHandle,
     ResourceFact,
     resourceValueKey,
     uniqueResourceHandles,
 } from './ResourceFact';
+import {
+    awaitedResourceArgument,
+    mapCallbackHandles,
+    mapCalleeHandlesToCaller,
+    mapCallerHandlesToCallee,
+    matchesResourceHandle,
+    promiseResultParameter,
+    resourceHandleAt,
+} from './ResourceHandleMapping';
 import type {
-    ResourceApi, ResourceCallbackBinding, ResourceHandleLocation, ResourceReleasePredicate, ResourceRule,
+    ResourceApi,
+    ResourceCallbackBinding,
+    ResourceHandleLocation,
+    ResourceReleasePredicate,
+    ResourceRule,
 } from './rules/ResourceRules';
 
 /** Rule-driven IFDS transfer functions. No global mutable allocation/release map is used. */
@@ -48,10 +58,9 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     private readonly releasePredicates = new Map<string, readonly ResourceReleasePredicate[]>();
     private readonly allocators = new Map<string, { rule: ResourceRule; api: ResourceApi }[]>();
     private readonly releasers = new Map<string, { rule: ResourceRule; api: ResourceApi }[]>();
-    private readonly objectIds = new WeakMap<object, number>();
+    private readonly objectIds = new ObjectIdMap();
     private readonly factKeys = new WeakMap<ResourceFact, string>();
     private readonly factHashes = new WeakMap<ResourceFact, number>();
-    private nextObjectId = 1;
     private readonly maxCallDepth = 4;
 
     constructor(
@@ -94,7 +103,16 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     getNormalFlowFunction(srcStmt: Stmt, tgtStmt: Stmt): FlowFunction<ResourceFact> {
         return { getDataFacts: fact => {
             if (srcStmt instanceof ArkIfStmt && fact.state === 'allocated' && !fact.isZero()) {
-                const truth = this.callbackSuccessCondition(srcStmt, fact) ?? this.validHandleCondition(srcStmt, fact);
+                const binding = this.allocationEntries(fact.allocationSite!)
+                    .find(({ rule }) => rule.id === fact.ruleId)?.api.callback;
+                const truth = evaluateCallbackSuccessCondition(srcStmt, fact, binding)
+                    ?? evaluateValidHandleCondition(
+                        srcStmt,
+                        fact,
+                        this.rulesById.get(fact.ruleId)!,
+                        this.releasePredicates.get(fact.ruleId),
+                        this.normalSuccessors,
+                    );
                 // Use the solver's actual successors, including cloned finally paths.
                 const successors = this.normalSuccessors(srcStmt);
                 if (truth !== undefined && successors.length === 2 &&
@@ -102,143 +120,6 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             }
             return this.transfer(srcStmt, fact);
         } };
-    }
-
-    private callbackSuccessCondition(stmt: ArkIfStmt, fact: ResourceFact): boolean | undefined {
-        const call = fact.allocationSite!;
-        if (fact.frames.at(-1)?.callSite !== call) return undefined;
-        const binding = this.allocationEntries(call).find(({ rule }) => rule.id === fact.ruleId)?.api.callback;
-        if (binding?.errorIndex === undefined) return undefined;
-        const method = stmt.getCfg()?.getDeclaringMethod();
-        if (!method) return undefined;
-        const error = this.getParameterLocal(method, this.callbackParameterOffset(method) + binding.errorIndex);
-        if (!error) return undefined;
-        const condition = stmt.getConditionExpr();
-        let value = condition.getOp1();
-        let sentinel = condition.getOp2();
-        if (!hasResourceHandle([error], value)) [value, sentinel] = [sentinel, value];
-        if (!hasResourceHandle([error], value)) return undefined;
-        if (method.getCfg()?.getStmts().some(statement => {
-            const definition = statement.getDef();
-            return definition && hasResourceHandle([error], definition) &&
-                !(statement instanceof ArkAssignStmt && statement.getRightOp() instanceof ArkParameterRef);
-        })) return undefined;
-        const operator = condition.getOperator();
-        const equal = operator === RelationalBinaryOperator.Equality || operator === RelationalBinaryOperator.StrictEquality;
-        const unequal = operator === RelationalBinaryOperator.InEquality || operator === RelationalBinaryOperator.StrictInequality;
-        if (!equal && !unequal) return undefined;
-        // AsyncCallback supplies null on success. ArkAnalyzer represents
-        // object truthiness as a comparison against the numeric sentinel 0.
-        if (sentinel instanceof NullConstant) return equal;
-        if (sentinel instanceof UndefinedConstant) return operator === RelationalBinaryOperator.Equality ||
-            operator === RelationalBinaryOperator.StrictInequality;
-        if (sentinel instanceof NumberConstant && sentinel.getValue() === '0' &&
-            (operator === RelationalBinaryOperator.Equality || operator === RelationalBinaryOperator.InEquality)) return equal;
-        return undefined;
-    }
-
-    private validHandleCondition(stmt: ArkIfStmt, fact: ResourceFact): boolean | undefined {
-        const rule = this.rulesById.get(fact.ruleId)!;
-        const predicates = this.releasePredicates.get(fact.ruleId);
-        if (predicates) {
-            const observed = this.releasedStateCondition(stmt, fact, predicates);
-            if (observed !== undefined) return observed;
-        }
-        if (!rule.handleValidity) return undefined;
-        const condition = stmt.getConditionExpr();
-        let value = condition.getOp1();
-        let sentinel = condition.getOp2();
-        let operator = condition.getOperator();
-        if (!this.matchesHandle(fact.handles, value, rule)) {
-            [value, sentinel] = [sentinel, value];
-            if (!this.matchesHandle(fact.handles, value, rule)) return undefined;
-            const reversed: Partial<Record<string, RelationalBinaryOperator>> = {
-                '<': RelationalBinaryOperator.GreaterThan, '<=': RelationalBinaryOperator.GreaterThanOrEqual,
-                '>': RelationalBinaryOperator.LessThan, '>=': RelationalBinaryOperator.LessThanOrEqual,
-            };
-            operator = reversed[operator] ?? operator;
-        }
-        const equal = operator === RelationalBinaryOperator.Equality ||
-            operator === RelationalBinaryOperator.StrictEquality;
-        const unequal = operator === RelationalBinaryOperator.InEquality ||
-            operator === RelationalBinaryOperator.StrictInequality;
-        if (sentinel instanceof NullConstant || sentinel instanceof UndefinedConstant) {
-            return equal ? false : unequal ? true : undefined;
-        }
-        // Negative literals are lowered to a compiler temporary (`%0 = -1`).
-        if (sentinel instanceof Local && /^%\d+$/.test(sentinel.getName())) {
-            const declaration = sentinel.getDeclaringStmt();
-            if (declaration instanceof ArkAssignStmt) sentinel = declaration.getRightOp();
-        }
-        const negative = sentinel instanceof ArkUnopExpr && sentinel.getOperator() === UnaryOperator.Neg;
-        const literal = negative ? (sentinel as ArkUnopExpr).getOp() : sentinel;
-        if (!(literal instanceof NumberConstant)) return undefined;
-        const number = Number(literal.getValue()) * (negative ? -1 : 1);
-        // ArkAnalyzer lowers object truthiness to `object != 0`. Numeric fd 0 is valid!
-        if (number === 0 && value.getType() instanceof ClassType) {
-            return equal ? false : unequal ? true : undefined;
-        }
-        if (rule.handleValidity !== 'non-negative' || !(value.getType() instanceof NumberType)) return undefined;
-        if (number < 0 && (equal || unequal)) return unequal;
-        if (operator === RelationalBinaryOperator.GreaterThanOrEqual && number <= 0) return true;
-        if (operator === RelationalBinaryOperator.GreaterThan && number < 0) return true;
-        if (operator === RelationalBinaryOperator.LessThan && number <= 0) return false;
-        if (operator === RelationalBinaryOperator.LessThanOrEqual && number < 0) return false;
-        return undefined;
-    }
-
-    private releasedStateCondition(stmt: ArkIfStmt, fact: ResourceFact,
-        predicates: readonly ResourceReleasePredicate[]): boolean | undefined {
-        const condition = stmt.getConditionExpr();
-        const operator = condition.getOperator();
-        const equal = operator === RelationalBinaryOperator.Equality || operator === RelationalBinaryOperator.StrictEquality;
-        const unequal = operator === RelationalBinaryOperator.InEquality || operator === RelationalBinaryOperator.StrictInequality;
-        if (!equal && !unequal) return undefined;
-        let value = condition.getOp1();
-        let literal = condition.getOp2();
-        if (value instanceof BooleanConstant || value instanceof NumberConstant || value instanceof StringConstant) {
-            [value, literal] = [literal, value];
-        }
-        const blocks = stmt.getCfg()?.getStmtToBlock();
-        let use: Stmt = stmt;
-        let negated = false;
-        while (value instanceof Local) {
-            const definition = value.getDeclaringStmt();
-            if (!(definition instanceof ArkAssignStmt) || !blocks?.get(use) ||
-                blocks.get(definition) !== blocks.get(use) ||
-                !this.normalSuccessors(definition).includes(use)) break;
-            value = definition.getRightOp();
-            if (!(value instanceof ArkUnopExpr) || value.getOperator() !== UnaryOperator.LogicalNot) break;
-            negated = !negated;
-            value = value.getOp();
-            use = definition;
-        }
-        if (!(value instanceof ArkInstanceFieldRef || value instanceof ArkInstanceInvokeExpr) ||
-            !hasResourceHandle(fact.handles, value.getBase())) return undefined;
-        for (const predicate of predicates) {
-            const matches = 'property' in predicate
-                ? value instanceof ArkInstanceFieldRef && value.getFieldSignature().getFieldName() === predicate.property
-                : value instanceof ArkInstanceInvokeExpr && value.getArgs().length === 0 &&
-                    value.getMethodSignature().toString() === predicate.methodSignature;
-            if (!matches) continue;
-            // Only the terminal value is impossible while the obligation is outstanding.
-            if (typeof predicate.equals === 'string') {
-                if (!negated && literal instanceof StringConstant && literal.getValue() === predicate.equals) return unequal;
-                continue;
-            }
-            if (!(literal instanceof BooleanConstant || literal instanceof NumberConstant)) continue;
-            return this.booleanReleaseCondition(literal, operator, predicate.equals !== negated, equal, unequal);
-        }
-        return undefined;
-    }
-
-    private booleanReleaseCondition(literal: BooleanConstant | NumberConstant, operator: RelationalBinaryOperator,
-        terminal: boolean, equal: boolean, unequal: boolean): boolean | undefined {
-        if (literal instanceof NumberConstant &&
-            (operator === RelationalBinaryOperator.StrictEquality || operator === RelationalBinaryOperator.StrictInequality)) return unequal;
-        if (literal.getValue() === 'true' || literal.getValue() === '1') return terminal ? unequal : equal;
-        if (literal.getValue() === 'false' || literal.getValue() === '0') return terminal ? equal : unequal;
-        return undefined;
     }
 
     getCallFlowFunction(srcStmt: Stmt, method: ArkMethod): FlowFunction<ResourceFact> {
@@ -249,7 +130,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                     for (const { rule, api } of this.allocationEntries(srcStmt)) {
                         if (api.acquisition !== 'callback' || !api.callback ||
                             !this.acquisitionCallbackTargets(srcStmt, api.callback).has(method)) continue;
-                        const result = this.getParameterLocal(method, this.callbackParameterOffset(method) + api.callback.resultIndex);
+                        const result = getCallbackParameterLocal(method, api.callback.resultIndex);
                         facts.add(ResourceFact.allocate(rule.id, srcStmt, result ?? undefined, 'allocated').derive({
                             frames: [{ callSite: srcStmt, callerHandles: [] }],
                         }));
@@ -261,15 +142,15 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                 if (fact.frames.length >= this.maxCallDepth) {
                     return new Set();
                 }
-                const direct = this.isDirectCallee(srcStmt, method);
+                const direct = isDirectCallee(srcStmt, method);
                 if (fact.registration && !direct) return new Set();
                 const mapped = direct
                     ? this.mapCallerHandlesToCallee(srcStmt, method, fact.handles)
-                    : this.mapCallbackHandles(srcStmt, method, fact);
+                    : mapCallbackHandles(srcStmt, method, fact);
                 if (mapped.length === 0 && !fact.registration) return new Set();
                 const fulfilled = direct
-                    ? this.awaitedArgument(srcStmt, fact)
-                    : this.promiseResultParameter(srcStmt, method, fact) !== null;
+                    ? awaitedResourceArgument(srcStmt, fact)
+                    : promiseResultParameter(srcStmt, method, fact) !== null;
                 return new Set([fact.derive({
                     handles: mapped,
                     state: fulfilled ? 'allocated' : fact.state,
@@ -298,7 +179,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     ): FlowFunction<ResourceFact> {
         return { getDataFacts: fact => {
             if (fromCallee && !fact.isZero() && !this.isRuleApi(srcStmt) && [...(callees ?? [])].some(method =>
-                method.getCfg() && this.isDirectCallee(srcStmt, method) &&
+                method.getCfg() && isDirectCallee(srcStmt, method) &&
                 this.shouldEnterCallee(srcStmt, method, fact) &&
                 (fact.registration || this.mapCallerHandlesToCallee(srcStmt, method, fact.handles).length > 0))) {
                 // The actual callee summary owns these handles; an identity bypass would undo cleanup.
@@ -307,8 +188,8 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             // A rejection during argument evaluation does not call the callee.
             // Its own failures propagate separately through the callee summary.
             const awaits = srcStmt.getInvokeExpr()?.getArgs().filter(arg => arg instanceof ArkAwaitExpr);
-            if (!fromCallee && awaits?.length === 1 && this.awaitedArgument(srcStmt, fact) && [...(callees ?? [])].some(method =>
-                method.getCfg() && this.isDirectCallee(srcStmt, method))) return new Set();
+            if (!fromCallee && awaits?.length === 1 && awaitedResourceArgument(srcStmt, fact) && [...(callees ?? [])].some(method =>
+                method.getCfg() && isDirectCallee(srcStmt, method))) return new Set();
             return new Set([this.onFailure(srcStmt, fact)]);
         } };
     }
@@ -349,11 +230,11 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                 if (fact.isZero()) return new Set([fact]);
                 const frame = fact.frames.at(-1);
                 if (frame?.callSite === callStmt) {
-                    const handles = this.mapCalleeHandlesToCaller(exitStmt, callStmt, fact.handles);
+                    const handles = mapCalleeHandlesToCaller(exitStmt, callStmt, fact.handles);
                     // Parameters are passed by value, but the call result overwrites
                     // its destination. Only an aliased return can restore that handle.
                     const returnedAlias = exitStmt instanceof ArkReturnStmt &&
-                        hasResourceHandle(fact.handles, this.unwrap(exitStmt.getOp()));
+                        hasResourceHandle(fact.handles, unwrapAwaitAndCast(exitStmt.getOp()));
                     const destination = callStmt instanceof ArkAssignStmt ? callStmt.getLeftOp() : undefined;
                     const method = exitStmt.getCfg()?.getDeclaringMethod();
                     // Caller locals survive a call. Shared fields, however, must
@@ -375,7 +256,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                 }
                 // An allocation in this callee can reach its caller only through
                 // the returned value or a receiver/static field.
-                const handles = this.mapCalleeHandlesToCaller(exitStmt, callStmt, fact.handles);
+                const handles = mapCalleeHandlesToCaller(exitStmt, callStmt, fact.handles);
                 if (handles.length === 0 && !fact.registration) return new Set();
                 const result = callStmt instanceof ArkAssignStmt ? callStmt.getLeftOp() : undefined;
                 const wrapped = fact.state === 'allocated' && handles.length === 1 && result &&
@@ -401,15 +282,12 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                 // An unrelated callback cannot acquire ownership of an already
                 // lost resource or erase its overwrite evidence.
                 if (fact.hasLostHandles()) return transferred;
-                const callbacks = [...(callees ?? [])].filter(method => !this.isDirectCallee(srcStmt, method));
+                const callbacks = [...(callees ?? [])].filter(method => !isDirectCallee(srcStmt, method));
                 const invoke = srcStmt.getInvokeExpr();
-                const owner = invoke?.getMethodSignature().getDeclaringClassSignature();
                 const independentRejectionHandler = fact.state === 'allocated' && fact.frames.length === 0 &&
-                    fact.handles.every(handle => handle instanceof Local) && invoke instanceof ArkInstanceInvokeExpr &&
-                    owner?.getClassName() === 'Promise' && owner.getDeclaringFileSignature().getProjectName() === 'built-in' &&
-                    invoke.getMethodSignature().getMethodSubSignature().getMethodName() === 'catch' &&
+                    fact.handles.every(handle => handle instanceof Local) && isBuiltinPromiseInvoke(invoke, 'catch') &&
                     !hasResourceHandle(fact.handles, invoke.getBase()) &&
-                    callbacks.every(method => method.getCfg() && this.mapCallbackHandles(srcStmt, method, fact).length === 0);
+                    callbacks.every(method => method.getCfg() && mapCallbackHandles(srcStmt, method, fact).length === 0);
                 if (callbacks.length > 0 && !independentRejectionHandler) {
                     // CallResolver includes callback targets on a registration
                     // call. Their execution is optional at this boundary; the
@@ -424,7 +302,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                     })]);
                 }
                 const directCallees = [...(callees ?? [])].filter(method =>
-                    method.getCfg() && this.isDirectCallee(srcStmt, method));
+                    method.getCfg() && isDirectCallee(srcStmt, method));
                 if (directCallees.some(method =>
                     this.shouldEnterCallee(srcStmt, method, fact) &&
                     (fact.registration || this.mapCallerHandlesToCallee(srcStmt, method, fact.handles).length > 0))) {
@@ -432,7 +310,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                     // would reintroduce a leak after a definite release in the callee.
                     return new Set();
                 }
-                if (this.awaitedArgument(srcStmt, fact)) {
+                if (awaitedResourceArgument(srcStmt, fact)) {
                     return new Set([...transferred].map(item => item.derive({
                         state: 'unknown', event: 'unknown-ownership', eventSite: srcStmt,
                     })));
@@ -469,12 +347,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     factHash(fact: ResourceFact): number {
         const cached = this.factHashes.get(fact);
         if (cached !== undefined) return cached;
-        const key = this.factKey(fact);
-        let hash = 2166136261;
-        for (let index = 0; index < key.length; index++) {
-            hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
-        }
-        const result = hash >>> 0;
+        const result = hashString(this.factKey(fact));
         this.factHashes.set(fact, result);
         return result;
     }
@@ -483,28 +356,20 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         if (fact.isZero()) return 'zero';
         const cached = this.factKeys.get(fact);
         if (cached !== undefined) return cached;
-        const key = [fact.ruleId, this.id(fact.allocationSite!),
-            fact.acquisitionContext.map(site => this.id(site)).join(','), fact.state,
+        const key = [fact.ruleId, this.objectIds.get(fact.allocationSite!),
+            fact.acquisitionContext.map(site => this.objectIds.get(site)).join(','), fact.state,
             fact.handles.map(resourceValueKey).sort().join(','), fact.event ?? '',
-            fact.failureSite ? this.id(fact.failureSite) : 0,
+            fact.failureSite ? this.objectIds.get(fact.failureSite) : 0,
             // Unknown ownership sites are evidence, not distinct registration
             // states. Retain one real witness on the representative fact.
-            fact.eventSite && !(fact.registration && fact.event === 'unknown-ownership') ? this.id(fact.eventSite) : 0,
+            fact.eventSite && !(fact.registration && fact.event === 'unknown-ownership')
+                ? this.objectIds.get(fact.eventSite) : 0,
             JSON.stringify(fact.registration ?? null),
-            fact.owner ?? '', fact.boundary ? this.id(fact.boundary) : 0,
-            ...fact.frames.map(frame => `${this.id(frame.callSite)}:${frame.callerHandles
+            fact.owner ?? '', fact.boundary ? this.objectIds.get(fact.boundary) : 0,
+            ...fact.frames.map(frame => `${this.objectIds.get(frame.callSite)}:${frame.callerHandles
                 .map(resourceValueKey).sort().join(',')}`)].join('|');
         this.factKeys.set(fact, key);
         return key;
-    }
-
-    private id(value: object): number {
-        let id = this.objectIds.get(value);
-        if (!id) {
-            id = this.nextObjectId++;
-            this.objectIds.set(value, id);
-        }
-        return id;
     }
 
     private allocationEntries(stmt: Stmt): readonly { rule: ResourceRule; api: ResourceApi }[] {
@@ -550,14 +415,14 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         if (stmt instanceof ArkAssignStmt && !stmt.getInvokeExpr()) {
             const left = stmt.getLeftOp();
             const expression = stmt.getRightOp();
-            const right = this.unwrap(stmt.getRightOp());
+            const right = unwrapAwaitAndCast(stmt.getRightOp());
             // Parameter/this bindings are synthetic CFG entry statements. The
             // call flow already mapped the incoming handle onto their locals.
-            if (right instanceof ArkParameterRef || right instanceof ArkThisRef) {
+            if (isParameterOrThisRef(right)) {
                 return new Set([fact]);
             }
             const wasHandle = hasResourceHandle(fact.handles, left);
-            const copied = this.matchesHandle(fact.handles, right, rule);
+            const copied = matchesResourceHandle(fact.handles, right, rule);
             if (copied && expression instanceof ArkAwaitExpr && fact.state === 'pending') {
                 // The Promise is not the resource. Track only the fulfilled handle after await.
                 return new Set([fact.derive({ handles: [left], state: 'allocated' })]);
@@ -619,7 +484,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         for (const { rule: owner, api } of this.releasers.get(signature ?? '') ?? []) {
             if (owner.id !== rule.id) continue;
             const handle = this.handleAt(stmt, api.handleLocation);
-            if (handle && this.matchesHandle(fact.handles, handle, rule)) {
+            if (handle && matchesResourceHandle(fact.handles, handle, rule)) {
                 return fact.derive({ state: 'released', eventSite: stmt });
             }
         }
@@ -627,180 +492,10 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     }
 
     protected handleAt(stmt: Stmt, location: ResourceHandleLocation): Value | undefined {
-        const invoke = stmt.getInvokeExpr();
-        if (!invoke) return undefined;
-        if (location.kind === 'return') {
-            return stmt instanceof ArkAssignStmt ? stmt.getLeftOp() : undefined;
-        }
-        if (location.kind === 'base') {
-            return invoke instanceof ArkInstanceInvokeExpr ? invoke.getBase() : undefined;
-        }
-        if (location.kind === 'param') return invoke.getArgs()[location.index];
-        return undefined;
-    }
-
-    private unwrap(value: Value): Value {
-        if (value instanceof ArkCastExpr) return this.unwrap(value.getOp());
-        if (value instanceof ArkAwaitExpr) return this.unwrap(value.getPromise());
-        return value;
-    }
-
-    private matchesHandle(handles: readonly Value[], value: Value, rule: ResourceRule): boolean {
-        return hasResourceHandle(handles, value) || (value instanceof ArkInstanceFieldRef &&
-            !!rule.handleProperties?.includes(value.getFieldSignature().getFieldName()) &&
-            hasResourceHandle(handles, value.getBase()));
-    }
-
-    private isDirectCallee(stmt: Stmt, method: ArkMethod): boolean {
-        const invoked = stmt.getInvokeExpr()?.getMethodSignature();
-        return !!invoked && invoked.toString() === method.getSignature().toString();
-    }
-
-    private mapCallbackHandles(stmt: Stmt, method: ArkMethod, fact: ResourceFact): Value[] {
-        const invoke = stmt.getInvokeExpr();
-        if (!invoke) return [];
-        const mapped: Value[] = [];
-        // Captures are linked by lexical-environment identity, never by an
-        // unscoped variable name or by the spelling of a release method.
-        for (const binding of method.getCfg()?.getStartingBlock()?.getStmts() ?? []) {
-            if (!(binding instanceof ArkAssignStmt)) continue;
-            const capture = binding.getRightOp();
-            if (!(capture instanceof ClosureFieldRef)) continue;
-            const environment = capture.getBase().getType();
-            if (!(environment instanceof LexicalEnvType)) continue;
-            const source = environment.getClosures().find(local => local.getName() === capture.getFieldName());
-            if (!source) continue;
-            for (const handle of fact.handles) {
-                const rebased = this.rebase(handle, source, capture);
-                if (rebased) mapped.push(rebased);
-            }
-        }
-        const parameter = this.promiseResultParameter(stmt, method, fact);
-        if (parameter) mapped.push(parameter);
-        return uniqueResourceHandles(mapped);
-    }
-
-    private promiseResultParameter(stmt: Stmt, method: ArkMethod, fact: ResourceFact): Local | null {
-        const invoke = stmt.getInvokeExpr();
-        if (!invoke) return null;
-        // Only the built-in Promise fulfillment callback receives the resource
-        // represented by a pending allocator result. Rejection handlers do not.
-        const owner = invoke.getMethodSignature().getDeclaringClassSignature();
-        const callback = invoke.getArgs()[0]?.getType();
-        if (fact.state === 'pending' && invoke instanceof ArkInstanceInvokeExpr &&
-            owner.getClassName() === 'Promise' && owner.getDeclaringFileSignature().getProjectName() === 'built-in' &&
-            invoke.getMethodSignature().getMethodSubSignature().getMethodName() === 'then' &&
-            hasResourceHandle(fact.handles, invoke.getBase()) && callback instanceof FunctionType &&
-            callback.getMethodSignature().toString() === method.getSignature().toString()) {
-            const parameter = this.getParameterLocal(method, this.callbackParameterOffset(method));
-            return parameter;
-        }
-        return null;
-    }
-
-    private callbackParameterOffset(method: ArkMethod): number {
-        return this.getParameterLocal(method, 0)?.getType() instanceof LexicalEnvType ? 1 : 0;
-    }
-
-    private awaitedArgument(stmt: Stmt, fact: ResourceFact): boolean {
-        return fact.state === 'pending' && (stmt.getInvokeExpr()?.getArgs().some(arg =>
-            arg instanceof ArkAwaitExpr && hasResourceHandle(fact.handles, arg.getPromise())) ?? false);
+        return resourceHandleAt(stmt, location);
     }
 
     protected mapCallerHandlesToCallee(stmt: Stmt, method: ArkMethod, handles: readonly Value[]): Value[] {
-        const invoke = stmt.getInvokeExpr();
-        if (!invoke) return [];
-        const mapped: Value[] = [];
-        for (let index = 0; index < invoke.getArgs().length; index++) {
-            const argument = invoke.getArgs()[index];
-            const parameter = this.getParameterLocal(method, index);
-            if (!parameter) continue;
-            for (const handle of handles) {
-                const rebased = this.rebase(handle, argument instanceof ArkAwaitExpr ? argument.getPromise() : argument, parameter);
-                if (rebased) mapped.push(rebased);
-            }
-        }
-        if (invoke instanceof ArkInstanceInvokeExpr) {
-            const receiver = invoke.getBase();
-            const thisLocal = this.getThisLocal(method);
-            if (thisLocal) {
-                for (const handle of handles) {
-                    const rebased = this.rebase(handle, receiver, thisLocal);
-                    if (rebased) mapped.push(rebased);
-                }
-            }
-        }
-        for (const handle of handles) {
-            if (handle instanceof ArkStaticFieldRef) mapped.push(handle);
-        }
-        return uniqueResourceHandles(mapped);
-    }
-
-    private mapCalleeHandlesToCaller(exit: Stmt, call: Stmt, handles: readonly Value[]): Value[] {
-        const invoke = call.getInvokeExpr();
-        if (!invoke) return [];
-        const result: Value[] = [];
-        const method = exit.getCfg()?.getDeclaringMethod();
-        if (method) {
-            for (let index = 0; index < invoke.getArgs().length; index++) {
-                const parameter = this.getParameterLocal(method, index);
-                if (!parameter) continue;
-                for (const handle of handles) {
-                    // Reassigning a parameter does not reassign the caller's local.
-                    // Only fields of that object carry writes back across the call.
-                    if (!(handle instanceof ArkInstanceFieldRef)) continue;
-                    const rebased = this.rebase(handle, parameter, invoke.getArgs()[index]);
-                    if (rebased) result.push(rebased);
-                }
-            }
-        }
-        if (invoke instanceof ArkInstanceInvokeExpr) {
-            for (const handle of handles) {
-                const rebased = this.rebase(handle, this.getThisLocal(method), invoke.getBase());
-                if (rebased) result.push(rebased);
-            }
-        }
-        if (exit instanceof ArkReturnStmt && call instanceof ArkAssignStmt &&
-            hasResourceHandle(handles, this.unwrap(exit.getOp()))) {
-            result.push(call.getLeftOp());
-        }
-        for (const handle of handles) {
-            if (handle instanceof ArkStaticFieldRef) result.push(handle);
-        }
-        return uniqueResourceHandles(result);
-    }
-
-    private rebase(handle: Value, from: Value | null, to: Value): Value | undefined {
-        if (!from) return undefined;
-        if (resourceValueKey(handle) === resourceValueKey(from)) return to;
-        // Field references created in another CFG can have a distinct object
-        // while retaining the same base and signature. Rebuild with the new base.
-        if (handle instanceof ArkInstanceFieldRef && from instanceof Local && to instanceof Local &&
-            resourceValueKey(handle.getBase()) === resourceValueKey(from)) {
-            return new ArkInstanceFieldRef(to, handle.getFieldSignature());
-        }
-        return undefined;
-    }
-
-    private getParameterLocal(method: ArkMethod, index: number): Local | null {
-        for (const stmt of method.getCfg()?.getStartingBlock()?.getStmts() ?? []) {
-            if (!(stmt instanceof ArkAssignStmt)) continue;
-            const reference = stmt.getRightOp();
-            if (reference instanceof ArkParameterRef &&
-                reference.getIndex() === index &&
-                stmt.getLeftOp() instanceof Local) {
-                return stmt.getLeftOp() as Local;
-            }
-        }
-        return null;
-    }
-
-    private getThisLocal(method?: ArkMethod): Local | null {
-        for (const stmt of method?.getCfg()?.getStartingBlock()?.getStmts() ?? []) {
-            if (stmt.getDef() instanceof Local && stmt.getDef()?.toString() === 'this') {
-                return stmt.getDef() as Local;
-            }
-        }
-        return null;
+        return mapCallerHandlesToCallee(stmt, method, handles);
     }
 }

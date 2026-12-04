@@ -118,6 +118,13 @@ export function resourceValueKey(value: Value): string {
     return `${value.constructor.name}:${value.toString()}`;
 }
 
+export function listenerHandleKey(value: Value): string {
+    if (value instanceof ArkInstanceFieldRef && value.getBase().getName() === 'this') {
+        return `this-field:${value.getFieldSignature().toString()}`;
+    }
+    return resourceValueKey(value);
+}
+
 export function hasResourceHandle(handles: readonly Value[], value: Value): boolean {
     const key = resourceValueKey(value);
     return handles.some(handle => resourceValueKey(handle) === key);

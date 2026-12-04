@@ -5,30 +5,29 @@ import {
     ArkInstanceInvokeExpr,
     ArkParameterRef,
     ArkStaticFieldRef,
-    ArkUnopExpr,
     BooleanConstant,
     Local,
     NullConstant,
-    NumberConstant,
     RelationalBinaryOperator,
     Stmt,
     UndefinedConstant,
-    UnaryOperator,
     type ArkMethod,
     type Scene,
     type Value,
 } from '../../adapter/arkanalyzer';
-import { resourceValueKey, type RegistrationIdentity } from './ResourceFact';
+import {
+    extractNumericConstant,
+    isEqualityOperator,
+    isInequalityOperator,
+    reverseRelationalOperator,
+} from '../../utils/arkIR';
+import { listenerHandleKey, resourceValueKey, type RegistrationIdentity } from './ResourceFact';
 import { ListenerIdentity } from './ListenerIdentity';
 import type { ReleaseOwner } from './OwnerBoundaryProblem';
 import type { ResourceRule } from './rules/ResourceRules';
 
 function tokenKey(value: Value | undefined): string | undefined {
-    if (!value) return undefined;
-    if (value instanceof ArkInstanceFieldRef && value.getBase().getName() === 'this') {
-        return `this-field:${value.getFieldSignature().toString()}`;
-    }
-    return resourceValueKey(value);
+    return value ? listenerHandleKey(value) : undefined;
 }
 
 /** Per-method listener cleanup summaries keyed by stable same-owner timer/event identities. */
@@ -368,37 +367,19 @@ export class ListenerCleanupSummary {
         let value: Value = condition.getOp1();
         let sentinel: Value = condition.getOp2();
         let operator = condition.getOperator();
-        const reverse: Partial<Record<string, RelationalBinaryOperator>> = {
-            '<': RelationalBinaryOperator.GreaterThan,
-            '<=': RelationalBinaryOperator.GreaterThanOrEqual,
-            '>': RelationalBinaryOperator.LessThan,
-            '>=': RelationalBinaryOperator.LessThanOrEqual,
-        };
         if (!this.matchesTokens(value, tokens)) {
             if (!this.matchesTokens(sentinel, tokens)) return undefined;
             [value, sentinel] = [sentinel, value];
-            operator = reverse[operator] ?? operator;
+            operator = reverseRelationalOperator(operator);
         }
+        const equal = isEqualityOperator(operator);
+        const unequal = isInequalityOperator(operator);
         let truth: boolean | undefined;
         if (sentinel instanceof NullConstant || sentinel instanceof UndefinedConstant) {
-            const equal = operator === RelationalBinaryOperator.Equality ||
-                operator === RelationalBinaryOperator.StrictEquality;
-            const unequal = operator === RelationalBinaryOperator.InEquality ||
-                operator === RelationalBinaryOperator.StrictInequality;
             truth = equal ? true : unequal ? false : undefined;
         } else {
-            if (sentinel instanceof Local && /^%\d+$/.test(sentinel.getName())) {
-                const declaration = sentinel.getDeclaringStmt();
-                if (declaration instanceof ArkAssignStmt) sentinel = declaration.getRightOp();
-            }
-            const negative = sentinel instanceof ArkUnopExpr && sentinel.getOperator() === UnaryOperator.Neg;
-            const literal = negative ? (sentinel as ArkUnopExpr).getOp() : sentinel;
-            if (literal instanceof NumberConstant) {
-                const number = Number(literal.getValue()) * (negative ? -1 : 1);
-                const equal = operator === RelationalBinaryOperator.Equality ||
-                    operator === RelationalBinaryOperator.StrictEquality;
-                const unequal = operator === RelationalBinaryOperator.InEquality ||
-                    operator === RelationalBinaryOperator.StrictInequality;
+            const number = extractNumericConstant(sentinel);
+            if (number !== undefined) {
                 if (number === -1) truth = equal ? true : unequal ? false : undefined;
                 if (number === 0) {
                     if (operator === RelationalBinaryOperator.LessThan) truth = true;

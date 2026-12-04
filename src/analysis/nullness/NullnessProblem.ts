@@ -42,13 +42,21 @@ import {
     ArkInstanceFieldRef,
     FieldSignature,
     ClassSignature,
-    ArkParameterRef,
-    ArkThisRef,
     ClosureFieldRef,
 } from '../../adapter/arkanalyzer';
 import { ArkAssignStmt, ArkIfStmt, ArkReturnStmt, ArkThrowStmt, Stmt } from '../../adapter/arkanalyzer';
 import { DataflowProblem, FlowFunction } from '../../ifds';
 import { resolveProjectMethods } from '../../ifds/CallResolver';
+import {
+    findCapturedClosureRef,
+    getParameterLocal,
+    getProjectFunctionArgumentMethod,
+    getThisLocal,
+    isBuiltinPromiseInvoke,
+    isEqualityOperator,
+    isInequalityOperator,
+    isParameterOrThisRef,
+} from '../../utils/arkIR';
 import { isModeledArrayPredicate } from './library/SdkSignatureSummary';
 import { ArkMethod } from '../../adapter/arkanalyzer';
 import {
@@ -246,7 +254,7 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
                                 ? NullnessKind.Undefined
                                 : null;
                         if (!kind) continue;
-                        const parameterLocal = problem.getParameterLocal(method, index);
+                        const parameterLocal = getParameterLocal(method, index);
                         if (!parameterLocal) continue;
                         result.add(NullnessFact.create(
                             NullnessAccessPath.fromValue(parameterLocal),
@@ -598,14 +606,14 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
         const bindings: NullnessCallBinding[] = [];
         const invoke = callStmt.getInvokeExpr();
         const callback = this.isCallbackCallee(callStmt, method);
-        const calleeThis = this.getThisLocal(method);
+        const calleeThis = getThisLocal(method);
         let receiver: Local | undefined;
         if (invoke instanceof ArkInstanceInvokeExpr && !callback) {
             receiver = invoke.getBase();
         } else if (this.sourceSemantics.isArrowMethod(method)) {
             const caller = callStmt.getCfg()?.getDeclaringMethod();
             if (caller && this.getLexicalReceiverOwner(caller) === this.getLexicalReceiverOwner(method)) {
-                receiver = this.getThisLocal(caller) ?? undefined;
+                receiver = getThisLocal(caller) ?? undefined;
             }
         }
         if (receiver && calleeThis) bindings.push({
@@ -613,7 +621,7 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
             callee: calleeThis, parameter: false, stable: true,
         });
         if (!callback) invoke?.getArgs().forEach((argument, index) => {
-            const local = this.getParameterLocal(method, index);
+            const local = getParameterLocal(method, index);
             const path = NullnessAccessPath.fromValue(argument);
             if (local && !path.isEmpty()) bindings.push({ caller: path, callee: local,
                 parameter: true, argumentIndex: index, stable: !this.getReassignedLocals(method).has(local) });
@@ -702,7 +710,7 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
                     continue;
                 }
 
-                const calleeClosureRef = this.findCapturedClosureRef(
+                const calleeClosureRef = findCapturedClosureRef(
                     callee,
                     capturedLocal.getName(),
                     capturedLocal
@@ -735,34 +743,13 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
         });
     }
 
-    private findCapturedClosureRef(callee: ArkMethod, capturedName: string, capturedLocal?: Local): ClosureFieldRef | null {
-        const startingBlock = callee.getCfg()?.getStartingBlock();
-        if (!startingBlock) {
-            return null;
-        }
-        for (const stmt of startingBlock.getStmts()) {
-            if (!(stmt instanceof ArkAssignStmt)) {
-                continue;
-            }
-            const rightOp = stmt.getRightOp();
-            if (rightOp instanceof ClosureFieldRef && rightOp.getFieldName() === capturedName) {
-                const environment = rightOp.getBase().getType();
-                if (capturedLocal && environment instanceof LexicalEnvType &&
-                    !environment.getClosures().includes(capturedLocal)) continue;
-                return rightOp;
-            }
-        }
-        return null;
-    }
-
     private definesAccessPath(stmt: ArkAssignStmt, accessPath: NullnessAccessPath): boolean {
         const definedPath = NullnessAccessPath.fromValue(stmt.getLeftOp());
         if (definedPath.isEmpty()) return false;
         const rightOp = stmt.getRightOp();
         // Method-entry identity bindings and closure loads establish aliases;
         // they are not writes to the underlying receiver/captured storage.
-        const isEntryBinding = rightOp instanceof ArkThisRef ||
-            rightOp instanceof ArkParameterRef || rightOp instanceof ClosureFieldRef;
+        const isEntryBinding = isParameterOrThisRef(rightOp) || rightOp instanceof ClosureFieldRef;
         if (isEntryBinding) return false;
         // A strong update kills the assigned storage cell and every fact rooted
         // below it.  Captured locals need the alias check as well: ArkIR loads a
@@ -935,10 +922,8 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
         }
 
         const operator = value.getOperator();
-        const equalityOperator = operator === RelationalBinaryOperator.Equality ||
-            operator === RelationalBinaryOperator.StrictEquality;
-        const inequalityOperator = operator === RelationalBinaryOperator.InEquality ||
-            operator === RelationalBinaryOperator.StrictInequality;
+        const equalityOperator = isEqualityOperator(operator);
+        const inequalityOperator = isInequalityOperator(operator);
         if (!equalityOperator && !inequalityOperator) {
             return fact;
         }
@@ -1192,12 +1177,8 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
         if (!scene) return result;
 
         let completionMethods: ArkMethod[] = [];
-        const owner = invoke.getMethodSignature().getDeclaringClassSignature();
-        if (invoke instanceof ArkInstanceInvokeExpr &&
-            owner.getClassName() === 'Promise' &&
-            this.isBuiltinPromiseFile(owner.getDeclaringFileSignature()) &&
-            invoke.getMethodSignature().getMethodSubSignature().getMethodName() === 'catch') {
-            const callback = this.getFunctionArgumentMethod(scene, invoke, 0);
+        if (isBuiltinPromiseInvoke(invoke, 'catch')) {
+            const callback = getProjectFunctionArgumentMethod(scene, invoke, 0);
             if (callback) completionMethods = [callback];
         } else {
             completionMethods = [...resolveProjectMethods(scene, stmt)]
@@ -1224,28 +1205,6 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
             }
         }
         return result;
-    }
-
-    private isBuiltinPromiseFile(file: {
-        getProjectName(): string;
-        getFileName(): string;
-    }): boolean {
-        return file.getProjectName() === 'built-in' ||
-            file.getFileName().endsWith('@internal/Promise.d.ts');
-    }
-
-    private getFunctionArgumentMethod(
-        scene: Scene,
-        invoke: ArkInstanceInvokeExpr,
-        index: number
-    ): ArkMethod | null {
-        const type = invoke.getArgs()[index]?.getType();
-        if (!(type instanceof FunctionType)) return null;
-        const signature = type.getMethodSignature();
-        const file = signature.getDeclaringClassSignature().getDeclaringFileSignature();
-        if (!scene.getFile(file) || scene.hasSdkFile(file)) return null;
-        const method = scene.getMethod(signature);
-        return method?.getCfg() ? method : null;
     }
 
     private renderSourceAccessPath(path: NullnessAccessPath, followAliases = true): string {
@@ -1408,40 +1367,6 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
             }
             return false;
         });
-    }
-
-    private getThisLocal(method: ArkMethod): Local | null {
-        const cfg = method.getCfg();
-        if (!cfg) {
-            return null;
-        }
-        for (const stmt of cfg.getStartingBlock()?.getStmts() ?? []) {
-            const defined = stmt.getDef();
-            if (defined instanceof Local && defined.getName() === 'this') {
-                return defined;
-            }
-        }
-        return null;
-    }
-
-    private getParameterLocal(method: ArkMethod, index: number): Local | null {
-        const cfg = method.getCfg();
-        if (!cfg) {
-            return null;
-        }
-        for (const stmt of cfg.getStartingBlock()?.getStmts() ?? []) {
-            if (!(stmt instanceof ArkAssignStmt)) {
-                continue;
-            }
-            const parameterRef = stmt.getRightOp();
-            const parameterLocal = stmt.getLeftOp();
-            if (parameterRef instanceof ArkParameterRef &&
-                parameterRef.getIndex() === index &&
-                parameterLocal instanceof Local) {
-                return parameterLocal;
-            }
-        }
-        return null;
     }
 }
 

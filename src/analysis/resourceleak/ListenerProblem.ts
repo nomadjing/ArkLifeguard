@@ -1,21 +1,15 @@
 import {
     ArkInstanceInvokeExpr, ArkInstanceFieldRef, ArkStaticFieldRef,
-    type ArkMethod, type Scene, type Stmt, type Value,
+    type ArkMethod, type Scene, type Stmt,
 } from '../../adapter/arkanalyzer';
 import type { FlowFunction } from '../../ifds/DataflowProblem';
+import { isDirectCallee } from '../../utils/arkIR';
 import { ResourceProblem } from './ResourceProblem';
-import { ResourceFact, hasResourceHandle, resourceValueKey } from './ResourceFact';
+import { ResourceFact, listenerHandleKey } from './ResourceFact';
 import { ListenerIdentity } from './ListenerIdentity';
 import { ListenerEffects } from './ListenerEffects';
 import type { ListenerRule } from './rules/ListenerRules';
 import type { ResourceRule } from './rules/ResourceRules';
-
-function listenerHandleKey(value: Value): string {
-    if (value instanceof ArkInstanceFieldRef && value.getBase().getName() === 'this') {
-        return `this-field:${value.getFieldSignature().toString()}`;
-    }
-    return resourceValueKey(value);
-}
 
 export function listenerContracts(rules: readonly ListenerRule[]): ResourceRule[] {
     return rules.map(rule => ({ id: rule.id, scope: 'listener',
@@ -46,7 +40,7 @@ export class ListenerProblem extends ResourceProblem {
         const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
         // Even the zero fact must not enter callbacks merely because registration
         // or Promise.then exposed them as possible call-graph targets.
-        if (signature !== method.getSignature().toString() || this.listenerRules.some(rule =>
+        if (!isDirectCallee(stmt, method) || this.listenerRules.some(rule =>
             rule.allocators.includes(signature!) || rule.releasers.includes(signature!))) {
             return { getDataFacts: () => new Set() };
         }

@@ -17,7 +17,6 @@ import { Scene } from '../../adapter/arkanalyzer';
 import {
     AliasType,
     FunctionType,
-    Local,
     ModifierType,
     NullConstant,
     NullType,
@@ -28,11 +27,14 @@ import {
 } from '../../adapter/arkanalyzer';
 import {
     ArkAssignStmt,
-    ArkInstanceInvokeExpr,
-    ArkParameterRef,
     Stmt,
 } from '../../adapter/arkanalyzer';
 import { ArkMethod } from '../../adapter/arkanalyzer';
+import {
+    getCallbackParameterLocal,
+    getProjectFunctionArgumentMethod,
+    isBuiltinPromiseInvoke,
+} from '../../utils/arkIR';
 import {
     createLifecycleModelCreator,
     LifecycleModelStatistics,
@@ -511,13 +513,12 @@ export class NullnessAnalysisRunner {
         const roots = new Map<ArkMethod, NullnessFact[]>();
         for (const [stmt, facts] of factsByStatement) {
             const invoke = stmt.getInvokeExpr();
-            if (!(invoke instanceof ArkInstanceInvokeExpr) ||
-                !this.isBuiltinPromiseThen(invoke)) {
+            if (!isBuiltinPromiseInvoke(invoke, 'then')) {
                 continue;
             }
-            const callback = this.getFunctionArgumentMethod(invoke, 0);
+            const callback = getProjectFunctionArgumentMethod(this.scene, invoke, 0);
             if (!callback) continue;
-            const parameter = this.getParameterLocal(callback, 0);
+            const parameter = getCallbackParameterLocal(callback, 0);
             if (!parameter) continue;
             const payloadPath = NullnessAccessPath.fromValue(invoke.getBase())
                 .appendPromisePayload();
@@ -535,42 +536,6 @@ export class NullnessAnalysisRunner {
             if (seeded.length > 0) roots.set(callback, seeded);
         }
         return roots;
-    }
-
-    private isBuiltinPromiseThen(invoke: ArkInstanceInvokeExpr): boolean {
-        const signature = invoke.getMethodSignature();
-        const owner = signature.getDeclaringClassSignature();
-        const file = owner.getDeclaringFileSignature();
-        return owner.getClassName() === 'Promise' &&
-            signature.getMethodSubSignature().getMethodName() === 'then' &&
-            (file.getProjectName() === 'built-in' ||
-                file.getFileName().endsWith('@internal/Promise.d.ts'));
-    }
-
-    private getFunctionArgumentMethod(
-        invoke: ArkInstanceInvokeExpr,
-        index: number
-    ): ArkMethod | null {
-        const type = invoke.getArgs()[index]?.getType();
-        if (!(type instanceof FunctionType)) return null;
-        const signature = type.getMethodSignature();
-        const file = signature.getDeclaringClassSignature().getDeclaringFileSignature();
-        if (!this.scene.getFile(file) || this.scene.hasSdkFile(file)) return null;
-        const method = this.scene.getMethod(signature);
-        return method?.getCfg() ? method : null;
-    }
-
-    private getParameterLocal(method: ArkMethod, index: number): Local | null {
-        for (const stmt of method.getCfg()?.getStartingBlock()?.getStmts() ?? []) {
-            if (!(stmt instanceof ArkAssignStmt)) continue;
-            const parameter = stmt.getRightOp();
-            const local = stmt.getLeftOp();
-            if (parameter instanceof ArkParameterRef &&
-                parameter.getIndex() === index && local instanceof Local) {
-                return local;
-            }
-        }
-        return null;
     }
 
     private hasLocalNullishEvidence(

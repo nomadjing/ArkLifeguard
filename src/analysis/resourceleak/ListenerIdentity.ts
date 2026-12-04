@@ -4,14 +4,15 @@ import {
     UndefinedConstant,
     type Scene, type Stmt, type Value,
 } from '../../adapter/arkanalyzer';
+import { isParameterOrThisRef } from '../../utils/arkIR';
+import { ObjectIdMap } from '../../utils/identity';
 import { resourceValueKey } from './ResourceFact';
 
 /** Small, query-local identity resolution for registration arguments. No capture or heap graph.
  * Multiple reaching definitions/callers remain unknown instead of selecting one arbitrarily.
  */
 export class ListenerIdentity {
-    private readonly ids = new WeakMap<object, number>();
-    private nextId = 1;
+    private readonly ids = new ObjectIdMap();
     private readonly resolved = new Map<string, string | undefined>();
     private readonly definitionCache = new Map<string, ArkAssignStmt[]>();
     private readonly predecessorCache = new WeakMap<object, Map<Stmt, Stmt[]>>();
@@ -43,9 +44,7 @@ export class ListenerIdentity {
         }
     }
     private id(value: object): number {
-        let id = this.ids.get(value);
-        if (!id) { id = this.nextId++; this.ids.set(value, id); }
-        return id;
+        return this.ids.get(value);
     }
     resolve(value: Value | undefined, at: Stmt, seen = new Set<string>()): string | undefined {
         if (!value) return undefined;
@@ -105,7 +104,7 @@ export class ListenerIdentity {
             });
             const values = (nonConstructor.length > 0 ? nonConstructor : definitions).map(stmt => {
                 const right = stmt.getRightOp();
-                if (right instanceof ArkParameterRef || right instanceof ArkThisRef) {
+                if (isParameterOrThisRef(right)) {
                     const method = stmt.getCfg()?.getDeclaringMethod();
                     const callers = this.callers.get(method?.getSignature().toString() ?? '') ?? [];
                     return this.unique(callers.map(call => {
@@ -212,7 +211,7 @@ export class ListenerIdentity {
         const declaration = value instanceof Local ? value.getDeclaringStmt() : undefined;
         if (!result.length && declaration instanceof ArkAssignStmt &&
             value instanceof Local &&
-            (declaration.getRightOp() instanceof ArkParameterRef || declaration.getRightOp() instanceof ArkThisRef)) result.push(declaration);
+            isParameterOrThisRef(declaration.getRightOp())) result.push(declaration);
         this.definitionCache.set(cacheKey, result);
         return result;
     }
