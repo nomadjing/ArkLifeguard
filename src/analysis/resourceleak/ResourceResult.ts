@@ -21,6 +21,8 @@ export interface ResourceDiagnostic {
     readonly boundary: ResourceLocation;
     readonly reason: ResourceLeakReason;
     readonly evidence: readonly ResourceLocation[];
+    /** Guard or branch site where an intervening teardown skipped releasing this resource. */
+    readonly skippedCleanup?: ResourceLocation;
 }
 
 /** Explicit module state; a failed or disabled analysis is not a clean result. */

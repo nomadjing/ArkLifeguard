@@ -21,10 +21,10 @@ describe('SDK resource rules', () => {
         return new ResourceRunner(scene, rules, true).runWithDummyMain(method);
     };
 
-    it('resolves all seventeen resource families against SDK declarations', () => {
+    it('resolves all eighteen resource families against SDK declarations', () => {
         const resolved = resolveResourceRules(scene);
         expect(resolved.unresolvedRuleIds).toEqual([]);
-        expect(resolved.rules).toHaveLength(17);
+        expect(resolved.rules).toHaveLength(18);
     });
 
     it('keeps asynchronous factory acquisition contexts through a shared owner return', () => {
@@ -49,6 +49,7 @@ describe('SDK resource rules', () => {
         ['captureSession', 'CaptureSessionNotReleased'], ['cameraSession', 'CaptureSessionNotReleased'],
         ['cameraInput', 'CameraInputNotClosed'], ['result', 'ResultSetNotClosed'],
         ['rdbResult', 'RdbResultSetNotClosed'], ['suspendDelay', 'SuspendDelayNotCancelled'],
+        ['avSession', 'AVSessionNotDestroyed'],
     ])('detects a missing release and accepts the matching release for %s', (name, ruleId) => {
         const leaking = run(`${name}Leak`);
         expect(leaking.status).toBe('success');
@@ -190,6 +191,7 @@ describe('SDK resource rules', () => {
         ['PixelFactory', 'PixelMapNotReleased'], ['PixelSource', 'PixelMapNotReleased'],
         ['Result', 'ResultSetNotClosed'], ['ResultSql', 'ResultSetNotClosed'],
         ['RdbResult', 'RdbResultSetNotClosed'], ['RdbResultSql', 'RdbResultSetNotClosed'],
+        ['AVSession', 'AVSessionNotDestroyed'],
     ])('binds the SDK callback result and checks its release for %s', (name, ruleId) => {
         const released = run(`callback${name}Release`);
         expect(released.status).toBe('success');

@@ -13,7 +13,7 @@ describe('RuleConfigLoader', () => {
     it('loads built-in default resource and listener configurations', () => {
         const resources = loadResourceRuleDefinitions();
         const listeners = loadListenerRuleDefinitions();
-        expect(resources).toHaveLength(17);
+        expect(resources).toHaveLength(18);
         expect(listeners).toHaveLength(9);
         expect(resources.find(item => item.id === 'FileNotClosed')?.releasers[0].handle)
             .toEqual({ kind: 'param', index: 0 });
@@ -73,7 +73,7 @@ describe('RuleConfigLoader', () => {
         });
         expect(extended.map(rule => rule.id)).not.toContain('AudioPlayerNotReleased');
         expect(extended.map(rule => rule.id)).toContain('CustomSocketNotClosed');
-        expect(extended).toHaveLength(17);
+        expect(extended).toHaveLength(18);
     });
 
     it('supports extending listener rules from a custom file path and detects circular inheritance', () => {

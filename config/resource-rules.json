@@ -172,6 +172,15 @@
       "releasers": [
         { "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["cancelSuspendDelay"], "handle": { "param": 0 } }
       ]
+    },
+    {
+      "id": "AVSessionNotDestroyed",
+      "allocators": [
+        { "module": "@ohos.multimedia.avsession", "methods": ["createAVSession"], "handle": "return", "callback": { "argumentIndex": 3, "resultIndex": 1, "errorIndex": 0 } }
+      ],
+      "releasers": [
+        { "module": "@ohos.multimedia.avsession", "owner": "AVSession", "methods": ["destroy"] }
+      ]
     }
   ]
 }

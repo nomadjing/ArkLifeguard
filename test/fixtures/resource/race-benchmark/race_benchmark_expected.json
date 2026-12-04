@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "benchmark": "harmony-resource-race",
+  "cases": [
+    {
+      "id": "T1-buggy-direct",
+      "family": "touch-audio",
+      "project": "T1-buggy-direct",
+      "kind": "buggy",
+      "summary": "onTouch(Down) initiates async createAudioCapturer(); onTouch(Up) sees undefined this.capturer and returns early; late handle starts recording without release.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "AudioCapturerNotReleased",
+          "allocationFile": "Index.ets",
+          "allocationLine": 9,
+          "skippedCleanupFile": "Index.ets",
+          "skippedCleanupLine": 15
+        }
+      ]
+    },
+    {
+      "id": "T2-buggy-wechat-shape",
+      "family": "touch-audio",
+      "project": "T2-buggy-wechat-shape",
+      "kind": "buggy",
+      "summary": "WeChat AR-15 shape: arrow-field onPressTalk + static AudioCaptureManager.audioCapturer + optional-chain release skipped on Up.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "AudioCapturerNotReleased",
+          "allocationFile": "AudioCaptureManager.ets",
+          "allocationLine": 10,
+          "skippedCleanupFile": "AudioCaptureManager.ets",
+          "skippedCleanupLine": 21
+        }
+      ]
+    },
+    {
+      "id": "T3-safe-await-inflight",
+      "family": "touch-audio",
+      "project": "T3-safe-await-inflight",
+      "kind": "safe",
+      "summary": "onTouch(Up) awaits the in-flight creating Promise and releases the handle, while startRecord aborts publishing when stopped.",
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "T4-safe-session-token",
+      "family": "touch-audio",
+      "project": "T4-safe-session-token",
+      "kind": "safe",
+      "summary": "Monotonic touch session token invalidated on Up/Cancel; late createAudioCapturer() releases itself even across rapid Down-Up-Down re-entry.",
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "R1-buggy-unguarded",
+      "family": "reusable-image",
+      "project": "R1-buggy-unguarded",
+      "kind": "buggy",
+      "summary": "@Reusable component starts async createPixelMap for item A, recycles, reuses for item B, then late A overwrites B's pixelMap without releasing.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "PixelMapNotReleased",
+          "allocationFile": "Index.ets",
+          "allocationLine": 13,
+          "skippedCleanupFile": "Index.ets",
+          "skippedCleanupLine": 18,
+          "overwriteLine": 14
+        }
+      ]
+    },
+    {
+      "id": "R2-buggy-boolean-reset",
+      "family": "reusable-image",
+      "project": "R2-buggy-boolean-reset",
+      "kind": "pseudo-guard",
+      "summary": "aboutToRecycle sets disposed = true, but aboutToReuse resets disposed = false for item B; stale item A wakes up after reuse, bypasses if (this.disposed), and overwrites B's pixelMap.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "PixelMapNotReleased",
+          "allocationFile": "Index.ets",
+          "allocationLine": 15,
+          "skippedCleanupFile": "Index.ets",
+          "skippedCleanupLine": 24,
+          "overwriteLine": 20
+        }
+      ]
+    },
+    {
+      "id": "R3-safe-epoch-counter",
+      "family": "reusable-image",
+      "project": "R3-safe-epoch-counter",
+      "kind": "safe",
+      "summary": "Monotonic ++this.generation incremented on appear/recycle/reuse/disappear; stale item A releases its own PixelMap and preserves item B's PixelMap.",
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "R4-safe-request-token",
+      "family": "reusable-image",
+      "project": "R4-safe-request-token",
+      "kind": "safe",
+      "summary": "Fresh Object token assigned per binding lifecycle; reference inequality prevents ABA even if the same item data is rebound after recycle.",
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "W1-buggy-serial-await",
+      "family": "windowstage-multi-resource",
+      "project": "W1-buggy-serial-await",
+      "kind": "buggy",
+      "summary": "AVPlayer is allocated while createAVSession is still pending; onWindowStageDestroy guards cleanup with (this.player && this.session), skipping AVPlayer and leaving late AVSession undestroyed.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "AVPlayerNotReleased",
+          "allocationFile": "EntryAbility.ets",
+          "allocationLine": 15,
+          "skippedCleanupFile": "EntryAbility.ets",
+          "skippedCleanupLine": 21
+        },
+        {
+          "ruleId": "AVSessionNotDestroyed",
+          "allocationFile": "EntryAbility.ets",
+          "allocationLine": 16,
+          "skippedCleanupFile": "EntryAbility.ets",
+          "skippedCleanupLine": 21
+        }
+      ]
+    },
+    {
+      "id": "W2-buggy-musichome-shape",
+      "family": "windowstage-multi-resource",
+      "project": "W2-buggy-musichome-shape",
+      "kind": "buggy",
+      "summary": "MusicHome AR-22 shape: loadContent callback -> singleton MediaService -> createAVPlayer().then(async => createSession()) + async onWindowStageDestroy with 3-way conjunctive guard.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "AVPlayerNotReleased",
+          "allocationFile": "MediaService.ets",
+          "allocationLine": 23,
+          "skippedCleanupFile": "MediaService.ets",
+          "skippedCleanupLine": 40
+        },
+        {
+          "ruleId": "AVSessionNotDestroyed",
+          "allocationFile": "MediaService.ets",
+          "allocationLine": 35,
+          "skippedCleanupFile": "MediaService.ets",
+          "skippedCleanupLine": 40
+        }
+      ]
+    },
+    {
+      "id": "W3-partial-fix-split-only",
+      "family": "windowstage-multi-resource",
+      "project": "W3-partial-fix-split-only",
+      "kind": "partial-fix",
+      "summary": "onWindowStageDestroy splits if (this.player) and if (this.session) and compensates late AVPlayer, but omits post-await compensation for late AVSession.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "AVSessionNotDestroyed",
+          "allocationFile": "EntryAbility.ets",
+          "allocationLine": 23,
+          "skippedCleanupFile": "EntryAbility.ets",
+          "skippedCleanupLine": 34
+        }
+      ]
+    },
+    {
+      "id": "W4-safe-split-and-compensate",
+      "family": "windowstage-multi-resource",
+      "project": "W4-safe-split-and-compensate",
+      "kind": "safe",
+      "summary": "onWindowStageDestroy independently releases ready resources and sets windowDestroyed = true; both async acquisitions compensate on late completion.",
+      "expectedDiagnostics": []
+    }
+  ]
+}

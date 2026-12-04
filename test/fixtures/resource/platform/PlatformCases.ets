@@ -8,6 +8,7 @@ import camera from '@ohos.multimedia.camera';
 import relationalStore from '@ohos.data.relationalStore';
 import rdb from '@ohos.data.rdb';
 import backgroundTaskManager from '@ohos.resourceschedule.backgroundTaskManager';
+import avSession from '@ohos.multimedia.avsession';
 export class PlatformCases {
     private firstPlayer?: media.AVPlayer;
     private secondPlayer?: media.AVPlayer;
@@ -68,6 +69,8 @@ export class PlatformCases {
     static async rdbResultRelease(store: rdb.RdbStore): Promise<void> { const rs = await store.query(); rs.close(); }
     static suspendDelayLeak(): void { const info = backgroundTaskManager.requestSuspendDelay('sync', () => {}); }
     static suspendDelayRelease(): void { const info = backgroundTaskManager.requestSuspendDelay('sync', () => {}); backgroundTaskManager.cancelSuspendDelay(info.requestId); }
+    static async avSessionLeak(): Promise<void> { const s = await avSession.createAVSession({}, 'tag', 'audio'); }
+    static async avSessionRelease(): Promise<void> { const s = await avSession.createAVSession({}, 'tag', 'audio'); await s.destroy(); }
     static async playerReleasedGuard(): Promise<number> {
         const player = await media.createAVPlayer();
         if (player.state === 'released') return 0;
@@ -415,6 +418,12 @@ export class PlatformCases {
     }
     static callbackRdbResultSqlLeak(store: rdb.RdbStore): void {
         store.querySql('select 1', [], (err, result) => { if (err) return; });
+    }
+    static callbackAVSessionRelease(): void {
+        avSession.createAVSession({}, 'tag', 'audio', (err, session) => { if (err) return; session.destroy(); });
+    }
+    static callbackAVSessionLeak(): void {
+        avSession.createAVSession({}, 'tag', 'audio', (err, session) => { if (err) return; });
     }
     static callbackNamedRelease(release: boolean): void {
         const cleanup = (err: Error, player: media.AVPlayer) => {
