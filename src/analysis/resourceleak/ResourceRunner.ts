@@ -86,7 +86,7 @@ export class ResourceRunner {
             };
         }
         try {
-            if (this.rules.some(rule => rule.scope !== this.metadata.scope && !(this.metadata.scope === 'resource' && rule.scope === 'compatibility'))) {
+            if (this.rules.some(rule => rule.scope !== this.metadata.scope)) {
                 throw new Error(`${this.metadata.label}规则类别不匹配`);
             }
             const cfg = dummyMain.getCfg();

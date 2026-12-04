@@ -55,7 +55,7 @@ describe('new resource-leak IFDS flow', () => {
                     handleLocation: { kind: 'param', index: 0 } }],
             },
             {
-                id: 'TokenNotNullified', scope: 'compatibility',
+                id: 'TokenNotNullified', scope: 'resource',
                 allocators: [{ methodSignature: signature('Token', 'subscribe'),
                     handleLocation: { kind: 'return' } }],
                 releasers: [], releaseByNullify: true,
@@ -268,6 +268,13 @@ describe('new resource-leak IFDS flow', () => {
         expect(result.status).toBe('failed');
         expect(result.error).toContain('重复');
         expect(result.diagnostics).toEqual([]);
+    });
+
+    it('rejects listener rules in the resource runner', () => {
+        const result = new ResourceRunner(scene, [{ ...rules[0], scope: 'listener' }])
+            .runWithDummyMain(method('leak'));
+        expect(result.status).toBe('failed');
+        expect(result.error).toContain('规则类别不匹配');
     });
 
     it('keeps an Ability field alive from onCreate to onDestroy', () => {
