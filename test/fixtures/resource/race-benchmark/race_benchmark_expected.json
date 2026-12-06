@@ -169,6 +169,38 @@
       "kind": "safe",
       "summary": "onWindowStageDestroy independently releases ready resources and sets windowDestroyed = true; both async acquisitions compensate on late completion.",
       "expectedDiagnostics": []
+    },
+    {
+      "id": "W5-buggy-single-player",
+      "family": "windowstage-single-resource",
+      "project": "W5-buggy-single-player",
+      "kind": "buggy",
+      "summary": "If AVPlayer completes before WindowStage destruction, cleanup releases it. If destruction runs first, cleanup sees no player, and the late result is stored without release.",
+      "expectedDiagnostics": [
+        {
+          "ruleId": "AVPlayerNotReleased",
+          "allocationFile": "EntryAbility.ets",
+          "allocationLine": 13,
+          "skippedCleanupFile": "EntryAbility.ets",
+          "skippedCleanupLine": 19
+        }
+      ]
+    },
+    {
+      "id": "W6-safe-single-player",
+      "family": "windowstage-single-resource",
+      "project": "W6-safe-single-player",
+      "kind": "safe",
+      "summary": "Destruction releases an already stored AVPlayer and marks the window destroyed. If creation completes later, the continuation releases that player before returning.",
+      "expectedDiagnostics": []
+    },
+    {
+      "id": "W7-safe-local-await",
+      "family": "windowstage-single-resource",
+      "project": "W7-safe-local-await",
+      "kind": "safe",
+      "summary": "One async method awaits AVPlayer creation and releases the same local handle. WindowStage destruction has no cleanup responsibility for that handle.",
+      "expectedDiagnostics": []
     }
   ]
 }

@@ -35,11 +35,12 @@ function matchesExpectedDiagnostic(
     return true;
 }
 
-describe('HarmonyOS resource race benchmark suite (12 cases)', () => {
-    it('validates oracle completeness across all three families (4 cases each)', () => {
-        expect(RACE_BENCHMARK_CASES).toHaveLength(12);
+describe('HarmonyOS resource race benchmark suite', () => {
+    it('validates oracle completeness across all four families', () => {
+        expect(RACE_BENCHMARK_CASES).toHaveLength(15);
         expect(RACE_BENCHMARK_CASES.filter(item => item.family === 'touch-audio')).toHaveLength(4);
         expect(RACE_BENCHMARK_CASES.filter(item => item.family === 'reusable-image')).toHaveLength(4);
+        expect(RACE_BENCHMARK_CASES.filter(item => item.family === 'windowstage-single-resource')).toHaveLength(3);
         expect(RACE_BENCHMARK_CASES.filter(item => item.family === 'windowstage-multi-resource')).toHaveLength(4);
     });
 
@@ -71,7 +72,7 @@ describe('HarmonyOS resource race benchmark suite (12 cases)', () => {
             const dummyMain = creator.getDummyMain();
             expect(dummyMain.getCfg()?.getStmts().length ?? 0).toBeGreaterThan(0);
 
-            if (benchmarkCase.family === 'windowstage-multi-resource') {
+            if (benchmarkCase.family === 'windowstage-single-resource' || benchmarkCase.family === 'windowstage-multi-resource') {
                 expect(creator.getAbilities()).toHaveLength(1);
             } else if (benchmarkCase.family === 'reusable-image') {
                 expect(creator.getComponents().length).toBeGreaterThanOrEqual(2);
@@ -79,16 +80,23 @@ describe('HarmonyOS resource race benchmark suite (12 cases)', () => {
                 expect(creator.getComponents()).toHaveLength(1);
             }
 
+            const localAwait = benchmarkCase.id === 'W7-safe-local-await';
             const analyzer = new ProjectAnalyzer({
                 sdkPaths: BENCHMARK_SDK_PATHS,
                 runNullness: false,
                 runListenerAnalysis: false,
                 runResourceAnalysis: true,
                 analyzeNavigation: false,
+                collectSolverStatistics: localAwait,
             });
             const result = await analyzer.analyze(projectDir);
             expect(result.resourceAnalysis.status).toBe('success');
             expect(result.resourceAnalysis.error).toBeUndefined();
+            if (localAwait) {
+                const coverage = result.resourceAnalysis.coverage?.find(item => item.ruleId === 'AVPlayerNotReleased');
+                expect(coverage).toMatchObject({ reachedAllocatorCalls: 1, reachedReleaserCalls: 1 });
+                expect(result.resourceAnalysis.diagnostics).toHaveLength(benchmarkCase.expectedDiagnostics.length);
+            }
         },
     );
 

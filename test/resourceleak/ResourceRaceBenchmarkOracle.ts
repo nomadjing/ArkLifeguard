@@ -4,6 +4,7 @@ import path from 'node:path';
 export type RaceBenchmarkFamily =
     | 'touch-audio'
     | 'reusable-image'
+    | 'windowstage-single-resource'
     | 'windowstage-multi-resource';
 
 export type RaceBenchmarkKind =
