@@ -34,6 +34,7 @@
  * DummyMain 使用统一的 compact flat 调度循环。
  */
 import {
+  Stmt,
   Scene,
   ArkClass,
   ArkMethod,
@@ -59,6 +60,7 @@ import {
 } from "../adapter/arkanalyzer";
 
 // 导入自定义模块
+import { registerLifecycleDispatchModel, type LifecycleDispatchModel } from "./LifecycleDispatchModel";
 import { AbilityCollector } from "./AbilityCollector";
 import { ViewTreeCallbackExtractor } from "./ViewTreeCallbackExtractor";
 import {
@@ -168,7 +170,11 @@ export abstract class LifecycleModelCreator {
     this.createDummyMainContainer();
 
     // Step 4: 构建 DummyMain 的 CFG
+    this.staticInits = [];
+    this.dispatchOwners.clear();
+    this.classInstanceMap.clear();
     this.buildDummyMainCfg();
+    registerLifecycleDispatchModel(this.getLifecycleDispatchModel());
 
     // Step 5: 注册到 Scene
     this.scene.addToMethodsMap(this.dummyMain);
@@ -305,16 +311,34 @@ export abstract class LifecycleModelCreator {
     dummyClass.addMethod(this.dummyMain);
   }
 
+  private staticInits: Stmt[] = [];
+  protected readonly dispatchOwners = new Map<Local, {
+    classSignature: string; receiver: Local; initCalls: Stmt[]; startupCalls: Stmt[];
+    dispatchGroups: Stmt[][]; cleanupCalls: Stmt[]; endMethods: string[];
+  }>();
+
+  public getLifecycleDispatchModel(): LifecycleDispatchModel {
+    return { entry: this.dummyMain, repeatableDispatch: !this.config.singleCallback, staticInits: this.staticInits, owners: [...this.dispatchOwners.values()] };
+  }
+
+  public getReleaseOwners(): Array<{ classSignature: string; endMethods: string[] }> {
+    return [...this.dispatchOwners.values()].map(({ classSignature, endMethods }) => ({ classSignature, endMethods: [...endMethods] }));
+  }
+
   protected abstract buildDummyMainCfg(): void;
 
   /** Window teardown starts before component cleanup and ends before Ability destruction. */
   protected addEndInvocations(block: BasicBlock): void {
+    const addCleanup = (receiver: Local, method: ArkMethod) => {
+      const owner = this.dispatchOwners.get(receiver)!;
+      owner.cleanupCalls.push(this.addMethodInvocation(block, receiver, method));
+      const signature = method.getSignature().toString();
+      if (!owner.endMethods.includes(signature)) owner.endMethods.push(signature);
+    };
     const invokeAbilityStage = (stage: AbilityLifecycleMethodStage) => {
       for (const ability of this.abilities) {
         const method = ability.lifecycleMethods.get(stage);
-        if (method) this.addMethodInvocation(
-          block, this.getOrCreateClassInstance(ability.arkClass), method,
-        );
+        if (method) addCleanup(this.getOrCreateClassInstance(ability.arkClass), method);
       }
     };
     if (this.config.lifecycleOrder.includes(AbilityLifecycleStage.WINDOW_STAGE_WILL_DESTROY)) {
@@ -326,9 +350,7 @@ export abstract class LifecycleModelCreator {
     ]) {
       for (const component of this.components) {
         const method = component.lifecycleMethods.get(stage);
-        if (method) this.addMethodInvocation(
-          block, this.getOrCreateClassInstance(component.arkClass), method,
-        );
+        if (method) addCleanup(this.getOrCreateClassInstance(component.arkClass), method);
       }
     }
     for (const stage of this.config.lifecycleOrder) {
@@ -347,7 +369,9 @@ export abstract class LifecycleModelCreator {
     entryBlock.addStmt(startingStmt);
     cfg.setStartingStmt(startingStmt);
     for (const method of this.scene.getStaticInitMethods()) {
-      entryBlock.addStmt(new ArkInvokeStmt(new ArkStaticInvokeExpr(method.getSignature(), [])));
+      const site = new ArkInvokeStmt(new ArkStaticInvokeExpr(method.getSignature(), []));
+      entryBlock.addStmt(site);
+      this.staticInits.push(site);
     }
   }
 
@@ -370,6 +394,8 @@ export abstract class LifecycleModelCreator {
       new ClassType(arkClass.getSignature()),
     );
     this.classInstanceMap.set(key, local);
+    this.dispatchOwners.set(local, { classSignature: key, receiver: local, initCalls: [], startupCalls: [],
+      dispatchGroups: [], cleanupCalls: [], endMethods: [] });
 
     return local;
   }
@@ -399,6 +425,7 @@ export abstract class LifecycleModelCreator {
       );
       const invokeStmt = new ArkInvokeStmt(invokeExpr);
       block.addStmt(invokeStmt);
+      this.dispatchOwners.get(local)!.initCalls.push(invokeStmt);
     }
   }
 
@@ -437,7 +464,7 @@ export abstract class LifecycleModelCreator {
     instanceLocal: Local,
     method: ArkMethod,
     eventType?: UIEventType,
-  ): void {
+  ): Stmt {
     // Step 1: 为方法参数创建 Local 变量并初始化
     const paramLocals = this.createParameterLocals(method, block, eventType);
 
@@ -454,6 +481,7 @@ export abstract class LifecycleModelCreator {
         `[LifecycleModelCreator] ${method.getName()}(${paramLocals.map((l) => l.getName()).join(", ")})`,
       );
     }
+    return invokeStmt;
   }
 
   /** Preserve every argument slot, even when ArkAnalyzer has no parameter type. */
@@ -546,8 +574,8 @@ export abstract class LifecycleModelCreator {
     block: BasicBlock,
     componentLocal: Local,
     callback: UICallbackInfo,
-  ): void {
-    this.addMethodInvocation(block, componentLocal, callback.callbackMethod, callback.eventType);
+  ): Stmt {
+    return this.addMethodInvocation(block, componentLocal, callback.callbackMethod, callback.eventType);
   }
 
   /**

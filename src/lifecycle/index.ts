@@ -57,3 +57,5 @@ export {
     createLifecycleModelCreator,
 } from './LifecycleModelEntry';
 export { NavigationAnalyzer, analyzeNavigation, NavigationAnalysisResult } from './NavigationAnalyzer';
+
+export * from './LifecycleDispatchModel';

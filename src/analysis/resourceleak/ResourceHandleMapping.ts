@@ -4,6 +4,7 @@ import {
     ArkInstanceFieldRef,
     ArkInstanceInvokeExpr,
     ArkMethod,
+
     ArkReturnStmt,
     ArkStaticFieldRef,
     FunctionType,
@@ -15,8 +16,10 @@ import {
     getCallbackParameterLocal,
     getLexicalClosureBindings,
     getParameterLocal,
+    getInvokeReceiver,
     getThisLocal,
     isBuiltinPromiseInvoke,
+    isDirectCallee,
     unwrapAwaitAndCast,
 } from '../../utils/arkIR';
 import {
@@ -109,8 +112,8 @@ export function mapCallerHandlesToCallee(stmt: Stmt, method: ArkMethod, handles:
             if (rebased) mapped.push(rebased);
         }
     }
-    if (invoke instanceof ArkInstanceInvokeExpr) {
-        const receiver = invoke.getBase();
+    const receiver = getInvokeReceiver(stmt);
+    if (receiver && isDirectCallee(stmt, method)) {
         const thisLocal = getThisLocal(method);
         if (thisLocal) {
             for (const handle of handles) {
@@ -143,10 +146,11 @@ export function mapCalleeHandlesToCaller(exit: Stmt, call: Stmt, handles: readon
             }
         }
     }
-    if (invoke instanceof ArkInstanceInvokeExpr) {
+    const receiver = getInvokeReceiver(call);
+    if (method && receiver && isDirectCallee(call, method)) {
         const thisLocal = getThisLocal(method);
         for (const handle of handles) {
-            const rebased = rebaseResourceHandle(handle, thisLocal, invoke.getBase());
+            const rebased = rebaseResourceHandle(handle, thisLocal, receiver);
             if (rebased) result.push(rebased);
         }
     }

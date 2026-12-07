@@ -16,6 +16,8 @@ export type ResourceLeakReason =
     | 'unknown-ownership';
 
 export interface ResourceDiagnostic {
+    /** Emitted by async resource schedule analysis. */
+    readonly asyncLeak?: true;
     readonly ruleId: string;
     readonly allocation: ResourceLocation;
     readonly boundary: ResourceLocation;

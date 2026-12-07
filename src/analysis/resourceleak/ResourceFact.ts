@@ -34,7 +34,8 @@ export class ResourceFact {
         readonly registration?: RegistrationIdentity,
         readonly owner?: string,
         readonly boundary?: Stmt,
-        readonly failureSite?: Stmt
+        readonly failureSite?: Stmt,
+        readonly sharedPending = false
     ) {}
 
     static zeroFact(): ResourceFact {
@@ -79,6 +80,7 @@ export class ResourceFact {
         owner?: string;
         boundary?: Stmt;
         failureSite?: Stmt;
+        sharedPending?: boolean;
     }): ResourceFact {
         if (Object.entries(change).every(([key, value]) => value === undefined || value === this[key as keyof ResourceFact])) return this;
         return new ResourceFact(
@@ -93,7 +95,8 @@ export class ResourceFact {
             change.registration ?? this.registration,
             change.owner ?? this.owner,
             change.boundary ?? this.boundary,
-            change.failureSite ?? this.failureSite
+            change.failureSite ?? this.failureSite,
+            change.sharedPending ?? this.sharedPending
         );
     }
 }

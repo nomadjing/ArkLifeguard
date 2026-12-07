@@ -1,3 +1,5 @@
+import { evaluateConstant } from '../../utils/arkEval';
+import { reachesStmt } from '../../utils/cfg';
 import {
     ArkAssignStmt,
     ArkIfStmt,
@@ -5,7 +7,7 @@ import {
     ArkInstanceInvokeExpr,
     ArkParameterRef,
     ArkStaticFieldRef,
-    BooleanConstant,
+
     Local,
     NullConstant,
     RelationalBinaryOperator,
@@ -426,9 +428,8 @@ export class ListenerCleanupSummary {
     }
 
     private booleanConstantValue(value: Value): boolean | undefined {
-        if (!(value instanceof BooleanConstant)) return undefined;
-        const text = String(value.getValue()).toLowerCase();
-        return text === 'true' ? true : text === 'false' ? false : undefined;
+        const constant = evaluateConstant(value);
+        return typeof constant === 'boolean' ? constant : undefined;
     }
 
     private conditionUsesToken(stmt: ArkIfStmt, token: string): boolean {
@@ -448,17 +449,8 @@ export class ListenerCleanupSummary {
     }
 
     private reachesWithinMethod(from: Stmt, target: Stmt, method: ArkMethod): boolean {
-        const pending = [from];
-        const visited = new Set<Stmt>();
-        const methodSignature = method.getSignature().toString();
-        while (pending.length > 0) {
-            const stmt = pending.pop()!;
-            if (stmt === target) return true;
-            if (visited.has(stmt) ||
-                stmt.getCfg()?.getDeclaringMethod().getSignature().toString() !== methodSignature) continue;
-            visited.add(stmt);
-            pending.push(...this.successors(stmt));
-        }
-        return false;
+        const signature = method.getSignature().toString();
+        return reachesStmt(from, target, stmt => this.successors(stmt),
+            stmt => stmt.getCfg()?.getDeclaringMethod().getSignature().toString() !== signature);
     }
 }

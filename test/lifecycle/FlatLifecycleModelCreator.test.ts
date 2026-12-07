@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import 'arkanalyzer';
-import { ArkAssignStmt, ArkIfStmt, ArkNewExpr, BasicBlock } from '../../src/adapter/arkanalyzer';
+import { ArkAssignStmt, ArkIfStmt, ArkNewExpr, BasicBlock, type Stmt } from '../../src/adapter/arkanalyzer';
 import {
     createLifecycleModelCreator,
     FlatLifecycleModelCreator,
+    defaultLifecycleScenario,
 } from '../../src/lifecycle';
 import { buildLifecycleScene } from '../helpers/buildScene';
 
@@ -74,6 +75,29 @@ describe('standard flat DummyMain generator', () => {
         ]));
     });
 
+    it('records emitted owner calls and teardown contracts for Ability and component dispatch', () => {
+        const creator = createLifecycleModelCreator(buildLifecycleScene('simple'));
+        creator.create();
+        const model = creator.getLifecycleDispatchModel();
+        expect(model.entry).toBe(creator.getDummyMain());
+        const names = (sites: readonly Stmt[]) => sites.map(site =>
+            site.getInvokeExpr()!.getMethodSignature().getMethodSubSignature().getMethodName());
+        const [ability, component] = model.owners;
+        expect(names(ability.startupCalls)).toEqual(['onCreate', 'onWindowStageCreate']);
+        expect(names(component.startupCalls)).toEqual(['aboutToAppear']);
+        expect(ability.dispatchGroups.map(names)).toEqual(expect.arrayContaining([['onForeground'], ['onBackground']]));
+        expect(component.dispatchGroups.map(names)).toContainEqual(['handleClick']);
+        expect(names(ability.cleanupCalls)).toEqual(['onDestroy']);
+        expect(names(component.cleanupCalls)).toEqual(['aboutToDisappear']);
+        for (const owner of model.owners) {
+            expect(names(owner.initCalls)).toEqual(['constructor']);
+            expect(creator.getReleaseOwners()).toContainEqual({
+                classSignature: owner.classSignature,
+                endMethods: owner.cleanupCalls.map(site => site.getInvokeExpr()!.getMethodSignature().toString()),
+            });
+        }
+    });
+
     it('excludes test-source abilities from the flat model', () => {
         const creator = createLifecycleModelCreator(
             buildLifecycleScene('ability-scope-nesting')
@@ -141,6 +165,10 @@ describe('standard flat DummyMain generator', () => {
  it('single callback exits through teardown without reaching another event', () => {
     const creator = createLifecycleModelCreator(buildLifecycleScene('simple'), { singleCallback: true });
     creator.create();
+    const model = creator.getLifecycleDispatchModel();
+    const owner = model.owners[0];
+    const [[acquireCall], [cleanupCall]] = owner.dispatchGroups;
+    expect([...defaultLifecycleScenario({ model, owner, acquireCall, cleanupCall })]).toEqual([]);
     const blocks = [...creator.getDummyMain().getCfg()!.getBlocks()];
     expect(hasCycle(blocks)).toBe(false);
     const dispatcher = blocks.find(b => b.getTail() instanceof ArkIfStmt)!;

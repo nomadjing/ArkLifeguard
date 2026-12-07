@@ -19,6 +19,7 @@ const BENCHMARK_SDK_PATHS = [
 ];
 const VERIFIED_RACE_CASES = new Set([
     'W1-buggy-serial-await',
+    'W2-buggy-musichome-shape',
     'W3-partial-fix-split-only',
     'W4-safe-split-and-compensate',
     'W5-buggy-single-player',
@@ -142,6 +143,12 @@ describe('HarmonyOS resource race benchmark suite', () => {
                 expect(diagnostics).toHaveLength(benchmarkCase.expectedDiagnostics.length);
                 for (const expected of benchmarkCase.expectedDiagnostics) {
                     expect(diagnostics.some(actual => matchesExpectedDiagnostic(actual, expected))).toBe(true);
+                }
+                if (benchmarkCase.id === 'W2-buggy-musichome-shape') {
+                    const player = diagnostics.find(item => item.ruleId === 'AVPlayerNotReleased')!;
+                    const session = diagnostics.find(item => item.ruleId === 'AVSessionNotDestroyed')!;
+                    expect(player.evidence.map(point => point.line)).toEqual([23, 23, 25, 40]);
+                    expect(session.evidence.map(point => point.line)).toEqual([25, 35, 40, 35, 35]);
                 }
                 if (benchmarkCase.id === 'W1-buggy-serial-await') {
                     const player = diagnostics.find(item => item.ruleId === 'AVPlayerNotReleased')!.evidence.map(item => item.line);

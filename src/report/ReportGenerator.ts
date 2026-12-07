@@ -56,7 +56,7 @@ export class ReportGenerator {
         else if (!resource.success) lines.push(`分析失败：${resource.error ?? '未知错误'}`);
         else if (!resource.diagnostics.length) lines.push('未检出资源泄漏候选问题。');
         else for (const item of resource.diagnostics) {
-            lines.push(`- ${item.ruleId}：${item.reason}`,
+            lines.push(`- ${item.ruleId}：${item.reason}${item.asyncLeak ? '（异步分析）' : ''}`,
                 `  创建：${this.locationText(item.allocation)}`, `  边界：${this.locationText(item.boundary)}`);
             for (const event of item.evidence.slice(1, -1)) lines.push(`  关键节点：${this.locationText(event)}`);
         }

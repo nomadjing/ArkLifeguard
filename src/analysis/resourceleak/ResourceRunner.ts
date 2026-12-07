@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
     ArkInstanceFieldRef,
+    ArkStaticFieldRef,
     ArkMethod,
     ArkReturnStmt,
     ArkReturnVoidStmt,
@@ -12,11 +13,12 @@ import {
 import { DataflowSolver } from '../../ifds/DataflowSolver';
 import { InterproceduralCFG } from '../../ifds/icfg/InterproceduralCFG';
 import { getStatementLocation, unwrapAwaitAndCast } from '../../utils/arkIR';
+import { createReleaseCandidateCollector, findLateResourceLeaks } from './AsyncResourceAnalysis';
 import { collectResourceCoverage } from './ResourceCoverage';
 import { ResourceFact, hasResourceHandle } from './ResourceFact';
 import { ResourceProblem } from './ResourceProblem';
 import { OwnerBoundaryProblem, type ReleaseOwner } from './OwnerBoundaryProblem';
-import type { ResourceAnalysisResult, ResourceDiagnostic, ResourceLeakReason } from './ResourceResult';
+import type { ResourceAnalysisResult, ResourceDiagnostic, ResourceLocation, ResourceLeakReason } from './ResourceResult';
 import { resolveResourceRules, type ResourceRule } from './rules/ResourceRules';
 import { loadResourceRuleDefinitions } from './rules/RuleConfigLoader';
 
@@ -150,13 +152,18 @@ export class ResourceRunner {
                 byStatement.set(statement, facts);
             }
             const propagationStatistics = this.collectStatistics ? problem.getPropagationStatistics() : undefined;
+            const releaseCandidates = this.metadata.scope === 'resource' ? createReleaseCandidateCollector(dummyMain, icfg) : undefined;
+            const diagnostics = this.collectDiagnostics(byStatement, dummyMain, icfg, exceptionalExits, releaseCandidates?.record);
+            const lateLeaks = releaseCandidates
+                ? findLateResourceLeaks(dummyMain, icfg, this.owners, this.rules, releaseCandidates)
+                : [];
             return {
                 enabled: true,
                 status: 'success',
                 success: true,
                 entryMethod,
                 ruleIds: this.rules.map(rule => rule.id),
-                diagnostics: this.collectDiagnostics(byStatement, dummyMain, icfg, exceptionalExits),
+                diagnostics: [...diagnostics.filter(d => !isAllocationOnlyDuplicate(d, lateLeaks)), ...lateLeaks],
                 ...(this.collectStatistics
                     ? {
                           reachedStatements: byStatement.size,
@@ -226,7 +233,8 @@ export class ResourceRunner {
         byStatement: ReadonlyMap<Stmt, readonly ResourceFact[]>,
         entryMethod: ArkMethod,
         icfg: InterproceduralCFG,
-        exceptionalExits: ReadonlyMap<Stmt, ReadonlySet<ResourceFact>>
+        exceptionalExits: ReadonlyMap<Stmt, ReadonlySet<ResourceFact>>,
+        recordReleaseCandidate?: (point: Stmt, fact: ResourceFact) => void
     ): ResourceDiagnostic[] {
         const groups = new Map<string, ExitFact[]>();
         const seenOverwrites = new Set<string>();
@@ -243,6 +251,8 @@ export class ResourceRunner {
             `${fact.ruleId}|${siteId(fact.allocationSite!)}|${fact.acquisitionContext.map(siteId).join(',')}|${fact.owner ?? ''}`;
 
         const matcher = this.createReleaseMatcher(icfg, siteId);
+        // A local exit has not yet acquired the outer call sites in the release fact.
+        const sharedReleases = new Set<string>();
         const releasedAtReturn = new Set<string>();
         const releasedAfterFailure = new Set<string>();
         const releasedStatements = new Map<string, Set<Stmt>>();
@@ -250,7 +260,11 @@ export class ResourceRunner {
         for (const [statement, facts] of byStatement) {
             for (const fact of facts) {
                 if (fact.state !== 'released' || !fact.allocationSite) continue;
+                recordReleaseCandidate?.(statement, fact);
                 const key = keyOf(fact);
+                if (fact.sharedPending && fact.acquisitionContext.length && !fact.registration) {
+                    sharedReleases.add(`${fact.ruleId}|${siteId(fact.allocationSite)}`);
+                }
                 matcher.recordReleased(fact, key);
                 if (statement.getCfg() === fact.allocationSite.getCfg() && (statement instanceof ArkReturnStmt || statement instanceof ArkReturnVoidStmt)) {
                     releasedAtReturn.add(key);
@@ -283,9 +297,11 @@ export class ResourceRunner {
                         localExit && fact.state === 'allocated' && releasedAtReturn.has(factKey) && !releasedStatements.get(factKey)?.has(exit);
                     const failedLocally =
                         localExit && fact.state === 'allocated' && fact.failureSite && !releasedAfterFailure.has(`${factKey}|${siteId(fact.failureSite)}`);
-                    const partialRelease = !lost && matchingRelease && !failedLocally && !separateReturn;
+                    const sharedReturn = localExit && fact.sharedPending && !fact.acquisitionContext.length &&
+                        sharedReleases.has(`${fact.ruleId}|${siteId(allocationSite)}`);
+                    const partialRelease = !lost && (matchingRelease || sharedReturn) && !failedLocally && !separateReturn;
 
-                    if (!lost && partialRelease && (!localExit || fact.state !== 'allocated')) continue;
+                    if (!lost && partialRelease && (!localExit || fact.state !== 'allocated' || fact.sharedPending)) continue;
                     if (matcher.isDischargedBySummary(fact, lost)) continue;
                     if (lost && this.releasedBeforeReentry(fact, icfg, releasedStatements.get(factKey))) continue;
                     if (!fact.boundary && !lost && matcher.canTransferAtExit(fact) && this.transferredAtExit(exit, fact, method !== entryMethod)) continue;
@@ -365,7 +381,7 @@ export class ResourceRunner {
         if (exit instanceof ArkReturnStmt && hasResourceHandle(fact.handles, unwrapAwaitAndCast(exit.getOp()))) return true;
         // A receiver field stays owned by the containing object. The caller's
         // continuation will decide whether it is eventually released.
-        return nonRoot && fact.handles.some(handle => handle instanceof ArkInstanceFieldRef && handle.getBase().toString() === 'this');
+        return nonRoot && fact.handles.some(handle => handle instanceof ArkStaticFieldRef || handle instanceof ArkInstanceFieldRef && handle.getBase().toString() === 'this');
     }
 
     private releasedBeforeReentry(fact: ResourceFact, icfg: InterproceduralCFG, releasedStatements: ReadonlySet<Stmt> | undefined): boolean {
@@ -396,4 +412,12 @@ export class ResourceRunner {
         }
         return reentered;
     }
+}
+
+function isAllocationOnlyDuplicate(diagnostic: ResourceDiagnostic, witnesses: readonly ResourceDiagnostic[]): boolean {
+    const site = diagnostic.allocation;
+    const isAllocation = (point: ResourceLocation) =>
+        point.filePath === site.filePath && point.line === site.line && point.col === site.col;
+    return diagnostic.reason === 'unreleased' && diagnostic.evidence.every(isAllocation) &&
+        witnesses.some(witness => witness.ruleId === diagnostic.ruleId && isAllocation(witness.allocation));
 }

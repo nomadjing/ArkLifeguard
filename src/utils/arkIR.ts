@@ -4,7 +4,7 @@ import {
     ArkCastExpr,
     ArkConditionExpr,
     ArkInstanceInvokeExpr,
-    ArkMethod,
+    ArkMethod, ArkInstanceFieldRef, ArkPtrInvokeExpr, ArkNormalBinopExpr, ClassType, Type,
     ArkParameterRef,
     ArkThisRef,
     ArkUnopExpr,
@@ -182,4 +182,29 @@ export function extractNumericConstant(value: Value): number | undefined {
     const literal = negation ? negation.getOp() : candidate;
     if (!(literal instanceof NumberConstant)) return undefined;
     return Number(literal.getValue()) * (negation ? -1 : 1);
+}
+
+export function getInvokeReceiver(stmt: Stmt): Local | undefined {
+    const invoke = stmt.getInvokeExpr();
+    if (invoke instanceof ArkInstanceInvokeExpr) return invoke.getBase();
+    const pointer = invoke instanceof ArkPtrInvokeExpr && invoke.getFuncPtrLocal();
+    return pointer instanceof ArkInstanceFieldRef ? pointer.getBase() : undefined;
+}
+
+export function resolveDirectCallee(calleeCandidates: Iterable<ArkMethod>, stmt: Stmt): ArkMethod | undefined {
+    const targets = [...calleeCandidates];
+    const target = targets[0];
+    return targets.length === 1 && target.getCfg() &&
+        (isDirectCallee(stmt, target) || stmt.getInvokeExpr() instanceof ArkPtrInvokeExpr) ? target : undefined;
+}
+
+export function isPromiseLikeType(type: Type): boolean {
+    const name = type instanceof ClassType ? type.getClassSignature().getClassName() : type.toString();
+    return /^Promise(?:Like)?(?:<|$)/.test(name);
+}
+
+export function unwrapLogicalAliases(value: Value): Value[] {
+    const operand = unwrapAwaitAndCast(value);
+    return operand instanceof ArkNormalBinopExpr && ['??', '||'].includes(operand.getOperator())
+        ? [...unwrapLogicalAliases(operand.getOp1()), ...unwrapLogicalAliases(operand.getOp2())] : [operand];
 }

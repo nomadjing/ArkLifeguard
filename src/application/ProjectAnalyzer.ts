@@ -24,7 +24,6 @@ import {
 import { ResourceRunner } from '../analysis/resourceleak';
 import type { ResourceAnalysisResult, ResourceRule } from '../analysis/resourceleak';
 import { ListenerRunner, type ListenerRule } from '../analysis/resourceleak';
-import { ABILITY_END_STAGES, ComponentLifecycleStage } from '../lifecycle/LifecycleTypes';
 
 export interface ProjectAnalysisOptions {
     sdkRoot?: string;
@@ -237,19 +236,7 @@ export class ProjectAnalyzer {
         const abilities = creator.getAbilities();
         const components = creator.getComponents();
         const dummyMain = creator.getDummyMain();
-        const releaseOwners = [
-            ...abilities.map(ability => ({
-                classSignature: ability.arkClass.getSignature().toString(),
-                endMethods: [...ability.lifecycleMethods].filter(([stage]) => ABILITY_END_STAGES.has(stage))
-                    .map(([, method]) => method.getSignature().toString()),
-            })),
-            ...components.map(component => ({
-                classSignature: component.arkClass.getSignature().toString(),
-                endMethods: [...component.lifecycleMethods].filter(([stage]) =>
-                    stage === ComponentLifecycleStage.ABOUT_TO_DISAPPEAR || stage === ComponentLifecycleStage.DETACHED)
-                    .map(([, method]) => method.getSignature().toString()),
-            })),
-        ];
+        const releaseOwners = creator.getReleaseOwners();
 
         const navigationStart = Date.now();
         const navigations = this.options.analyzeNavigation

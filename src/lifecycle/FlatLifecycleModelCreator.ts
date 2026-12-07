@@ -163,7 +163,7 @@ export class FlatLifecycleModelCreator extends LifecycleModelCreator {
           continue;
         }
         const method = ability.lifecycleMethods.get(stage);
-        if (method) this.addMethodInvocation(entryBlock, instance, method);
+        if (method) this.dispatchOwners.get(instance)!.startupCalls.push(this.addMethodInvocation(entryBlock, instance, method));
       }
     }
   }
@@ -174,11 +174,8 @@ export class FlatLifecycleModelCreator extends LifecycleModelCreator {
         ComponentLifecycleStage.ABOUT_TO_APPEAR,
       );
       if (method) {
-        this.addMethodInvocation(
-          entryBlock,
-          this.getOrCreateClassInstance(component.arkClass),
-          method,
-        );
+        const receiver = this.getOrCreateClassInstance(component.arkClass);
+        this.dispatchOwners.get(receiver)!.startupCalls.push(this.addMethodInvocation(entryBlock, receiver, method));
       }
     }
   }
@@ -189,9 +186,8 @@ export class FlatLifecycleModelCreator extends LifecycleModelCreator {
     invocations: Array<[Local, ArkMethod]>,
   ): void {
     const invokeBlock = new BasicBlock();
-    for (const [instance, method] of invocations) {
-      this.addMethodInvocation(invokeBlock, instance, method);
-    }
+    const group = invocations.map(([instance, method]) => this.addMethodInvocation(invokeBlock, instance, method));
+    this.dispatchOwners.get(invocations[0][0])!.dispatchGroups.push(group);
     this.addEventBlock(cfg, dispatcher, invokeBlock);
   }
 
@@ -202,7 +198,8 @@ export class FlatLifecycleModelCreator extends LifecycleModelCreator {
     callback: ComponentInfo["uiCallbacks"][number],
   ): void {
     const invokeBlock = new BasicBlock();
-    this.addUICallbackInvocation(invokeBlock, instance, callback);
+    const site = this.addUICallbackInvocation(invokeBlock, instance, callback);
+    this.dispatchOwners.get(instance)!.dispatchGroups.push([site]);
     this.addEventBlock(cfg, dispatcher, invokeBlock);
   }
 

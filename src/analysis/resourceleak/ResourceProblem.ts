@@ -1,3 +1,4 @@
+import { findAllocatorMatches, findMatchingReleasers, isNullishReleaseConstant } from './ResourceContracts';
 import {
     ArkArrayRef,
     ArkAssignStmt,
@@ -10,9 +11,7 @@ import {
     GlobalRef,
     Local,
     ModifierType,
-    NullConstant,
     Stmt,
-    UndefinedConstant,
     Value,
 } from '../../adapter/arkanalyzer';
 import { DataflowProblem, FlowFunction } from '../../ifds/DataflowProblem';
@@ -20,9 +19,10 @@ import { analysisDefaults } from '../AnalysisDefaults';
 import {
     getCallbackParameterLocal,
     isBuiltinPromiseInvoke,
+    isPromiseLikeType,
     isDirectCallee,
     isParameterOrThisRef,
-    unwrapAwaitAndCast,
+    unwrapAwaitAndCast, unwrapLogicalAliases,
 } from '../../utils/arkIR';
 import { hashString, ObjectIdMap } from '../../utils/identity';
 import {
@@ -57,8 +57,6 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     private readonly zero = ResourceFact.zeroFact();
     private readonly rulesById = new Map<string, ResourceRule>();
     private readonly releasePredicates = new Map<string, readonly ResourceReleasePredicate[]>();
-    private readonly allocators = new Map<string, { rule: ResourceRule; api: ResourceApi }[]>();
-    private readonly releasers = new Map<string, { rule: ResourceRule; api: ResourceApi }[]>();
     private readonly objectIds = new ObjectIdMap();
     private readonly factKeys = new WeakMap<ResourceFact, string>();
     private readonly factHashes = new WeakMap<ResourceFact, number>();
@@ -67,7 +65,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     constructor(
         private readonly entryPoint: Stmt,
         private readonly entryMethod: ArkMethod,
-        rules: readonly ResourceRule[],
+        private readonly rules: readonly ResourceRule[],
         private readonly normalSuccessors: (stmt: Stmt) => readonly Stmt[] = () => [],
         private readonly callbackTargets: (stmt: Stmt, index: number) => ReadonlySet<ArkMethod> = () => new Set(),
     ) {
@@ -90,14 +88,6 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             this.rulesById.set(rule.id, rule);
             const predicates = rule.releasedWhen;
             if (predicates) this.releasePredicates.set(rule.id, 'equals' in predicates ? [predicates] : predicates);
-            for (const [apis, index] of [[rule.allocators, this.allocators],
-                [rule.releasers, this.releasers]] as const) {
-                for (const api of apis) {
-                    const entries = index.get(api.methodSignature) ?? [];
-                    entries.push({ rule, api });
-                    index.set(api.methodSignature, entries);
-                }
-            }
         }
     }
 
@@ -139,7 +129,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                     return facts;
                 }
                 if (!this.shouldEnterCallee(srcStmt, method, fact)) return new Set();
-                if (this.isRuleApi(srcStmt)) return new Set();
+                if (this.isRuleApi(srcStmt, fact)) return new Set();
                 if (fact.frames.length >= this.maxCallDepth) {
                     return new Set();
                 }
@@ -179,7 +169,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         srcStmt: Stmt, _handlerStmt: Stmt, callees?: ReadonlySet<ArkMethod>, fromCallee = false,
     ): FlowFunction<ResourceFact> {
         return { getDataFacts: fact => {
-            if (fromCallee && !fact.isZero() && !this.isRuleApi(srcStmt) && [...(callees ?? [])].some(method =>
+            if (fromCallee && !fact.isZero() && !this.isRuleApi(srcStmt, fact) && [...(callees ?? [])].some(method =>
                 method.getCfg() && isDirectCallee(srcStmt, method) &&
                 this.shouldEnterCallee(srcStmt, method, fact) &&
                 (fact.registration || this.mapCallerHandlesToCallee(srcStmt, method, fact.handles).length > 0))) {
@@ -203,7 +193,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             stmt.getCfg() !== fact.allocationSite?.getCfg()) return fact;
         // A Promise rejection belongs to the await, after any cleanup handlers are attached.
         const invoke = stmt.getInvokeExpr();
-        if (invoke?.getType().toString().includes('Promise') &&
+        if (invoke && isPromiseLikeType(invoke.getType()) &&
             !(stmt instanceof ArkAssignStmt && stmt.getRightOp() instanceof ArkAwaitExpr)) return fact;
         return fact.derive({ failureSite: stmt });
     }
@@ -278,7 +268,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             getDataFacts: fact => {
                 const transferred = this.transfer(srcStmt, fact, callees);
                 if (fact.isZero()) return transferred;
-                if (this.isRuleApi(srcStmt)) return transferred;
+                if (this.isRuleApi(srcStmt, fact)) return transferred;
                 if (fact.state === 'released' || fact.state === 'escaped') return transferred;
                 // An unrelated callback cannot acquire ownership of an already
                 // lost resource or erase its overwrite evidence.
@@ -358,7 +348,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         const cached = this.factKeys.get(fact);
         if (cached !== undefined) return cached;
         const key = [fact.ruleId, this.objectIds.get(fact.allocationSite!),
-            fact.acquisitionContext.map(site => this.objectIds.get(site)).join(','), fact.state,
+            fact.acquisitionContext.map(site => this.objectIds.get(site)).join(','), fact.state, fact.sharedPending,
             fact.handles.map(resourceValueKey).sort().join(','), fact.event ?? '',
             fact.failureSite ? this.objectIds.get(fact.failureSite) : 0,
             // Unknown ownership sites are evidence, not distinct registration
@@ -374,8 +364,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     }
 
     private allocationEntries(stmt: Stmt): readonly { rule: ResourceRule; api: ResourceApi }[] {
-        const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-        return this.allocators.get(signature ?? '') ?? [];
+        return findAllocatorMatches(stmt, this.rules);
     }
 
     private acquisitionCallbackTargets(stmt: Stmt, binding: ResourceCallbackBinding): ReadonlySet<ArkMethod> {
@@ -400,8 +389,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         }
         if (fact.state === 'released' || fact.state === 'escaped') return new Set([fact]);
         const rule = this.rulesById.get(fact.ruleId)!;
-        const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-        const releases = this.releasers.get(signature ?? '') ?? [];
+        const releases = findMatchingReleasers(stmt, this.rules, true);
         // A signature can participate in several contracts. Preserve matching-rule
         // precedence and all entries rather than allowing last-write-wins indexing.
         const released = this.releaseAt(stmt, fact);
@@ -423,19 +411,23 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                 return new Set([fact]);
             }
             const wasHandle = hasResourceHandle(fact.handles, left);
-            const copied = matchesResourceHandle(fact.handles, right, rule);
+            const copied = unwrapLogicalAliases(right).some(value => matchesResourceHandle(fact.handles, value, rule));
             if (copied && expression instanceof ArkAwaitExpr && fact.state === 'pending') {
                 // The Promise is not the resource. Track only the fulfilled handle after await.
                 return new Set([fact.derive({ handles: [left], state: 'allocated' })]);
             }
             if (rule.releaseByNullify && wasHandle &&
-                (right instanceof NullConstant || right instanceof UndefinedConstant)) {
+                isNullishReleaseConstant(right)) {
                 return new Set([fact.derive({ state: 'released', eventSite: stmt })]);
             }
             const remaining = fact.handles.filter(handle =>
                 resourceValueKey(handle) !== resourceValueKey(left));
             if (copied) remaining.push(left);
             const handles = uniqueResourceHandles(remaining);
+            if (copied && fact.state === 'pending' && (left instanceof ArkStaticFieldRef ||
+                (left instanceof ArkInstanceFieldRef && left.getBase().getName() === 'this'))) {
+                return new Set([fact.derive({ handles, sharedPending: true })]);
+            }
             if (copied && (left instanceof ArkArrayRef || left instanceof ArkStaticFieldRef ||
                 left instanceof GlobalRef ||
                 (left instanceof ArkInstanceFieldRef && left.getBase().toString() !== 'this'))) {
@@ -452,7 +444,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             return new Set([fact.derive({ handles })]);
         }
         const invoke = stmt.getInvokeExpr();
-        if (invoke && !this.isRuleApi(stmt) && invoke.getArgs().some(arg =>
+        if (invoke && !this.isRuleApi(stmt, fact) && invoke.getArgs().some(arg =>
             hasResourceHandle(fact.handles, arg))) {
             return new Set([fact.derive({
                 state: 'unknown', event: 'unknown-ownership', eventSite: stmt,
@@ -473,16 +465,16 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         return new Set([fact]);
     }
 
-    private isRuleApi(stmt: Stmt): boolean {
-        const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-        return signature !== undefined && (this.allocators.has(signature) || this.releasers.has(signature));
+    private isRuleApi(stmt: Stmt, fact: ResourceFact): boolean {
+        if (!stmt.getInvokeExpr()) return false;
+        return findAllocatorMatches(stmt, this.rules).length > 0 ||
+            findMatchingReleasers(stmt, this.rules, true).length > 0 || !!this.releaseAt(stmt, fact);
     }
 
     protected releaseAt(stmt: Stmt, fact: ResourceFact): ResourceFact | undefined {
         if (fact.isZero() || fact.state === 'released' || fact.state === 'escaped') return undefined;
         const rule = this.rulesById.get(fact.ruleId)!;
-        const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-        for (const { rule: owner, api } of this.releasers.get(signature ?? '') ?? []) {
+        for (const { rule: owner, api } of findMatchingReleasers(stmt, this.rules)) {
             if (owner.id !== rule.id) continue;
             const handle = this.handleAt(stmt, api.handleLocation);
             if (handle && matchesResourceHandle(fact.handles, handle, rule)) {
