@@ -3,6 +3,7 @@ import {
     ArkAssignStmt,
     ArkAliasTypeDefineStmt,
     ArkCaughtExceptionRef,
+    ArkFile,
     ArkIfStmt,
     ArkInvokeStmt,
     ArkMethod,
@@ -13,6 +14,7 @@ import {
     Local,
     Scene,
     Stmt,
+    ts,
 } from '../../adapter/arkanalyzer';
 import { ExceptionPolicy } from './ExceptionPolicy';
 
@@ -28,9 +30,15 @@ interface FinallyRegion {
     rethrow: Stmt;
 }
 
+interface FinallyContinue {
+    cleanupLine: number;
+    loopLine?: number;
+}
+
 /** Builds and queries a statement-level view of ArkAnalyzer CFGs. */
 export class CfgIndex {
     private readonly stmtSuccessors = new Map<Stmt, StmtSuccessors>();
+    private readonly finallyContinueLines = new Map<ArkFile, ReadonlyMap<number, FinallyContinue>>();
     private readonly loweredReturns = new Set<Stmt>();
     private readonly exceptionPolicy: ExceptionPolicy;
 
@@ -41,6 +49,7 @@ export class CfgIndex {
     initialize(entryMethod: ArkMethod): void {
         this.stmtSuccessors.clear();
         this.loweredReturns.clear();
+        this.finallyContinueLines.clear();
         this.attachCfgToStatements();
 
         // Scene.getMethods() may expose the Scene's backing array. Mutating it
@@ -261,6 +270,8 @@ export class CfgIndex {
             regions.push({ handler, blocks: new Set(trap.getCatchBlocks()), protectedBlocks, rethrow });
         }
 
+        this.repairFinallyContinues(method, blocks, regions);
+
         let temporary = 0;
         const completion = (source: ArkReturnStmt | ArkReturnVoidStmt, pending: FinallyRegion[]): Stmt => {
             // Evaluate the return operand before finally can reassign its local.
@@ -330,6 +341,90 @@ export class CfgIndex {
             // The snapshot now evaluates the operand, including any rejection.
             this.loweredReturns.add(tail);
         }
+    }
+
+    private repairFinallyContinues(
+        method: ArkMethod,
+        blocks: readonly BasicBlock[],
+        regions: readonly FinallyRegion[],
+    ): void {
+        if (!regions.length) return;
+        const continuations = this.getFinallyContinueLines(method.getDeclaringArkFile());
+        if (!continuations.size) return;
+        for (const block of blocks) {
+            for (const stmt of block.getStmts()) {
+                const line = stmt.getOriginPositionInfo()?.getLineNo();
+                const continuation = continuations.get(line);
+                if (!continuation) continue;
+                const { cleanupLine, loopLine } = continuation;
+                const successors = this.stmtSuccessors.get(stmt)!;
+                const [target] = successors.normal;
+                if (!target) continue;
+                if (loopLine === undefined) {
+                    if (successors.normal.size !== 1 ||
+                        !stmt.getUses().some(value => value instanceof ArkCaughtExceptionRef)) continue;
+                } else if (!(stmt instanceof ArkIfStmt) || successors.normal.size !== 2 ||
+                    target.getOriginPositionInfo()?.getLineNo() !== loopLine) continue;
+
+                // Only patch an edge that jumps directly to the loop. Keep the
+                // other branch and the exceptional successors in their original order.
+                const cleanup = regions.filter(region => region.protectedBlocks.has(block))
+                    .map(region => this.getHandlerContinuation(region.handler))
+                    .find(entry => entry.getOriginPositionInfo()?.getLineNo() === cleanupLine);
+                if (!(cleanup instanceof ArkInvokeStmt)) continue;
+                const next = this.getNormalSuccessors(cleanup);
+                if (next.length !== 1 || next[0].getOriginPositionInfo()?.getLineNo() === cleanupLine) continue;
+                const copy = this.copyFinallyStatement(cleanup);
+                this.stmtSuccessors.set(copy, {
+                    normal: new Set([target]),
+                    exceptional: new Set(this.getExceptionHandlers(cleanup)),
+                });
+                successors.normal = new Set([...successors.normal].map(item => item === target ? copy : item));
+            }
+        }
+    }
+
+    private getFinallyContinueLines(file: ArkFile): ReadonlyMap<number, FinallyContinue> {
+        const cached = this.finallyContinueLines.get(file);
+        if (cached) return cached;
+        const lines = new Map<number, FinallyContinue>();
+        const seen = new Set<number>();
+        const source = ts.createSourceFile(file.getName(), file.getCode(), ts.ScriptTarget.Latest, true);
+        const line = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+        const record = (origin: ts.Node, continuation?: FinallyContinue): void => {
+            const at = line(origin);
+            if (seen.has(at)) lines.delete(at);
+            else if (continuation) lines.set(at, continuation);
+            seen.add(at);
+        };
+        const isUnlabeledContinue = (node: ts.Node | undefined): boolean =>
+            !!node && ts.isContinueStatement(node) && !node.label;
+        const visit = (node: ts.Node): void => {
+            if (ts.isTryStatement(node)) {
+                const [cleanup] = node.finallyBlock?.statements ?? [];
+                const cleanupLine = node.finallyBlock?.statements.length === 1 && cleanup &&
+                    ts.isExpressionStatement(cleanup) && ts.isCallExpression(cleanup.expression) ? line(cleanup) : undefined;
+                if (node.catchClause) {
+                    const [jump] = node.catchClause.block.statements;
+                    record(node.catchClause, cleanupLine !== undefined && isUnlabeledContinue(jump)
+                        ? { cleanupLine } : undefined);
+                }
+                const loop = node.parent.parent;
+                if (cleanupLine !== undefined && ts.isBlock(node.parent) &&
+                    (ts.isForStatement(loop) || ts.isForOfStatement(loop))) {
+                    for (const branch of node.tryBlock.statements) {
+                        if (!ts.isIfStatement(branch)) continue;
+                        const arm = branch.thenStatement;
+                        const jump = ts.isBlock(arm) && arm.statements.length === 1 ? arm.statements[0] : arm;
+                        record(branch.expression, isUnlabeledContinue(jump) ? { cleanupLine, loopLine: line(loop) } : undefined);
+                    }
+                }
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+        this.finallyContinueLines.set(file, lines);
+        return lines;
     }
 
     private copyFinallyStatement(stmt: Stmt): Stmt {

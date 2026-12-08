@@ -60,6 +60,8 @@ export interface ResourceInstance {
     delivery?: TracePoint;
     publication?: TracePoint;
     release?: { stmt: Stmt; callSites: readonly Stmt[]; event?: DispatchedEvent };
+    // Existing receiver/argument identity. Static contracts use the rule as identity.
+    boundHandle?: RuntimeValue | ResourceRule;
     escaped: boolean;
 }
 
@@ -109,6 +111,7 @@ export function sdkCompletionIndex(scene: Scene, stmt: Stmt): number {
 export class ResourceSchedule {
     private readonly heap = new Map<string, Map<string, Binding>>();
     private readonly staticFields = new Map<string, Binding>();
+    private readonly constructors = new Map<Stmt, ArkMethod>();
     private readonly frames = new Set<Frame>();
     private readonly callbacks: (() => void)[] = [];
     private callbackResource?: ResourceInstance;
@@ -188,7 +191,7 @@ export class ResourceSchedule {
         const locals = new Map<string, Binding>();
         for (const [index, arg] of args.entries()) {
             const local = getParameterLocal(method, index);
-            if (local) locals.set(local.getName(), arg);
+            if (local && arg) locals.set(local.getName(), arg);
         }
         const frame: Frame = { receiver, args, callSites, event, completion, locals, visits: new Map() };
         this.frames.add(frame);
@@ -275,6 +278,21 @@ export class ResourceSchedule {
                 continue;
             }
 
+            // Lowered "new T(args)" uses a new-object assignment immediately
+            // followed by an invocation assigning the same temporary back to itself.
+            // Inferred signatures can point at an unrelated method of T.
+            if (stmt instanceof ArkAssignStmt && stmt.getRightOp() instanceof ArkNewExpr) {
+                const next = successors[0];
+                const call = next?.getInvokeExpr();
+                if (next instanceof ArkAssignStmt && call instanceof ArkInstanceInvokeExpr &&
+                    next.getLeftOp() === stmt.getLeftOp() && call.getBase() === stmt.getLeftOp() &&
+                    next.getOriginFullPosition()?.getFirstLine() === stmt.getOriginFullPosition()?.getFirstLine() &&
+                    next.getOriginFullPosition()?.getFirstCol() === stmt.getOriginFullPosition()?.getFirstCol()) {
+                    const type = (stmt.getRightOp() as ArkNewExpr).getClassType();
+                    const ctor = this.scene.getClass(type.getClassSignature())?.getMethodWithName('constructor');
+                    if (ctor?.getCfg()) this.constructors.set(next, ctor);
+                }
+            }
             const invoke = stmt.getInvokeExpr();
             if (stmt instanceof ArkAssignStmt) {
                 const expression = stmt.getRightOp();
@@ -317,13 +335,47 @@ export class ResourceSchedule {
         const invoke = stmt.getInvokeExpr()!;
         const methodSignature = invoke.getMethodSignature();
         const returnsPromise = isPromiseLikeType(invoke.getType());
-        for (const { rule, api: allocator } of findAllocatorMatches(stmt, this.rules)) {
-            if (allocator.acquisition === 'callback' || allocator.handleLocation.kind !== 'return') return top;
+        const matches = findAllocatorMatches(stmt, this.rules);
+        for (const [index, { rule, api: allocator }] of matches.entries()) {
+            if (index < matches.length - 1 && !this.chooseBranch()) continue;
             const instance: ResourceInstance = {
                 kind: 'resource', allocation: this.point(stmt), rule, callSites: frame.callSites,
                 prerequisite: this.callbackResource?.publication ?? this.callbackResource?.delivery,
                 event: frame.event, escaped: false,
             };
+            if (allocator.acquisition === 'callback') {
+                const binding = allocator.callback;
+                if (!binding) return top;
+                const index = binding.argumentIndex === 'last' ? -1 : binding.argumentIndex;
+                const targets = [...this.icfg.getCallbackTargets(stmt, index)].filter(method => method.getCfg());
+                if (!targets.length) return top;
+                const callback = targets.find((_, i) => i === targets.length - 1 || this.chooseBranch())!;
+                this.resources.push(instance);
+                const request = this.request({ value: instance });
+                this.enqueueCallback(frame, stmt, callback, request, value => {
+                    const args: Binding[] = [];
+                    args[binding.resultIndex] = value;
+                    if (binding.errorIndex !== undefined) args[binding.errorIndex] = { value: null };
+                    return args;
+                });
+                return undefinedBinding;
+            }
+            if (allocator.handleLocation.kind !== 'return') {
+                const operand = resourceHandleAt(stmt, allocator.handleLocation);
+                const handle = operand ? this.read(frame, operand).value :
+                    allocator.handleLocation.kind === 'static' ? rule : undefined;
+                if (handle == null || handle === unknownValue) continue;
+                instance.boundHandle = handle;
+                this.resources.push(instance);
+                if (allocator.acquisition === 'promise') {
+                    const completion = this.request(undefinedBinding);
+                    this.waitFor(completion, () => { instance.delivery = this.point(stmt); });
+                    this.scheduleDelivery(completion, frame);
+                    return { value: completion };
+                }
+                instance.delivery = instance.allocation;
+                return top;
+            }
             this.resources.push(instance);
             if (allocator.acquisition === 'promise') return { value: this.request({ value: instance }) };
             instance.delivery = instance.allocation;
@@ -333,9 +385,14 @@ export class ResourceSchedule {
         for (const { rule, api } of findMatchingReleasers(stmt, this.rules)) {
             const operand = resourceHandleAt(stmt, api.handleLocation);
             const handle = operand && this.read(frame, operand).value;
-            if (!isResource(handle) || handle.rule !== rule) continue;
-            handle.release ??= { stmt, callSites: frame.callSites, event: frame.event };
-            released = true;
+            const identity = api.handleLocation.kind === 'static' ? rule : handle;
+            if (identity == null || identity === unknownValue) continue;
+            for (const instance of this.resources) {
+                if (instance.rule !== rule || !instance.delivery || instance.release ||
+                    (instance !== identity && instance.boundHandle !== identity)) continue;
+                instance.release = { stmt, callSites: frame.callSites, event: frame.event };
+                released = true;
+            }
         }
         if (released) return returnsPromise ? { value: this.request(undefinedBinding) } : undefinedBinding;
 
@@ -347,32 +404,20 @@ export class ResourceSchedule {
             const index = then ? 0 : sdkCompletionIndex(this.scene, stmt);
             const callback = index < 0 ? null : getProjectFunctionArgumentMethod(this.scene, invoke, index);
             if (callback && (!then || isPromise(receiver.value))) {
-                if (frame.callSites.length >= MAX_CALL_DEPTH) {
-                    this.truncated = true;
-                    return top;
-                }
-                const completion = this.promise();
                 const request = then && isPromise(receiver.value) ? receiver.value : this.request(undefinedBinding);
-                this.waitFor(request, value => this.callbacks.push(() => {
-                    const args = getCallbackParameterOffset(callback) ? [top, value] : [value];
-                    const previous = this.callbackResource;
-                    this.callbackResource = isResource(value.value) ? value.value : undefined;
-                    const result = this.call(callback, frame.receiver, args, [stmt, ...frame.callSites], frame.event);
-                    this.callbackResource = previous;
-                    if (isPromise(result.value)) this.waitFor(result.value, v => this.settle(completion, v));
-                    else this.settle(completion, result);
-                }));
-                this.scheduleDelivery(request, frame);
+                const completion = this.enqueueCallback(frame, stmt, callback, request, value => [value]);
                 return then ? { value: completion } : undefinedBinding;
             }
         }
-        const callee = this.directTarget(stmt);
+        const callee = this.constructors.get(stmt) ?? this.directTarget(stmt);
         if (callee) {
             if (frame.callSites.length >= MAX_CALL_DEPTH) {
                 this.truncated = true;
                 return top;
             }
-            return this.call(callee, receiver, args, [stmt, ...frame.callSites], frame.event);
+            const result = this.call(callee, receiver, args, [stmt, ...frame.callSites], frame.event);
+            // Ark IR assigns the constructor invocation back to the new-object local.
+            return callee.getName() === 'constructor' && isObject(receiver.value) ? receiver : result;
         }
         // External calls can retain their arguments. An ordinary SDK method
         // on the resource receiver leaves the caller's obligation intact.
@@ -380,6 +425,28 @@ export class ResourceSchedule {
         const name = methodSignature.getMethodSubSignature().getMethodName();
         if ((name === 'constructor' || name === 'construct-signature') && isObject(receiver.value)) return receiver;
         return returnsPromise ? { value: this.request(top) } : top;
+    }
+
+    private enqueueCallback(
+        frame: Frame, site: Stmt, method: ArkMethod, request: InFlightRequest, parameters: (value: Binding) => Binding[],
+    ): InFlightRequest {
+        const completion = this.promise();
+        if (frame.callSites.length >= MAX_CALL_DEPTH) {
+            this.truncated = true;
+            return completion;
+        }
+        this.waitFor(request, value => this.callbacks.push(() => {
+            const args = parameters(value);
+            if (getCallbackParameterOffset(method)) args.unshift(top);
+            const previous = this.callbackResource;
+            this.callbackResource = isResource(value.value) ? value.value : undefined;
+            const result = this.call(method, frame.receiver, args, [site, ...frame.callSites], frame.event);
+            this.callbackResource = previous;
+            if (isPromise(result.value)) this.waitFor(result.value, v => this.settle(completion, v));
+            else this.settle(completion, result);
+        }));
+        this.scheduleDelivery(request, frame);
+        return completion;
     }
 
     private newObject(type: Type): Binding {
@@ -465,6 +532,9 @@ export class ResourceSchedule {
     }
 
     private escape(value: RuntimeValue): void {
-        if (isResource(value)) value.escaped = true;
+        if (value == null || value === unknownValue) return;
+        for (const instance of this.resources) {
+            if (instance === value || instance.boundHandle === value) instance.escaped = true;
+        }
     }
 }

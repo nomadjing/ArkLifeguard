@@ -1,4 +1,4 @@
-import { ArkInstanceInvokeExpr, NullConstant, UndefinedConstant, type Stmt } from '../../adapter/arkanalyzer';
+import { ArkInstanceInvokeExpr, ClassType, NullConstant, UndefinedConstant, UnionType, type Stmt } from '../../adapter/arkanalyzer';
 import type { ResourceRule, ResourceApi } from './rules/ResourceRules';
 
 interface RuleEntry {
@@ -68,6 +68,21 @@ export function findMatchingReleasers(stmt: Stmt, rules: readonly ResourceRule[]
     }
     const fallback = index.fallbackReleasers.get(signature.getMethodSubSignature().getMethodName()) ?? EMPTY_ENTRIES;
     return exact.length === 0 ? fallback : fallback.length === 0 ? exact : [...exact, ...fallback];
+}
+
+export function matchesUnionReceiverRelease(stmt: Stmt, api: ResourceApi): boolean {
+    const invoke = stmt.getInvokeExpr();
+    if (!(invoke instanceof ArkInstanceInvokeExpr) || api.handleLocation.kind !== 'base' ||
+        invoke.getArgs().length !== 0) return false;
+    const type = invoke.getBase().getType();
+    if (!(type instanceof UnionType)) return false;
+    const signature = invoke.getMethodSignature();
+    const methodName = signature.getMethodSubSignature().getMethodName();
+    // ArkAnalyzer resolves a union receiver to one constituent. A tracked
+    // resource can select its own declared zero-argument release instead.
+    const classes = type.flatType().filter(member => member instanceof ClassType)
+        .map(member => member.getClassSignature().toString());
+    return classes.some(owner => api.methodSignature === `${owner}.${methodName}()`);
 }
 
 export function isNullishReleaseConstant(value: unknown): boolean {

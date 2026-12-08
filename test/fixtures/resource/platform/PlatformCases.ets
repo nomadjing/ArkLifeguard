@@ -187,6 +187,130 @@ export class PlatformCases {
         const second = fs.openSync('y');
         try { fs.closeSync(first); fs.closeSync(second); } catch (error) {}
     }
+    static fileGuardedCatchFinally(): number {
+        let file: fs.File | null = null;
+        try {
+            file = fs.openSync('x');
+            fs.writeSync(file.fd, 'data');
+            return 1;
+        } catch (error) {
+            return 0;
+        } finally {
+            if (file) fs.closeSync(file);
+        }
+    }
+
+    static fileUnboundCatchFinally(): void {
+        let fd = -1;
+        try {
+            const file = fs.openSync('x');
+            fs.writeSync(file.fd, 'data');
+            fs.closeSync(file);
+        } catch (error) {
+            return;
+        } finally {
+            if (fd !== -1) fs.closeSync(fd);
+        }
+    }
+
+    static fileRetryCleanedInFinally(): void {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const file = fs.openSync('x');
+            try {
+                fs.writeSync(file.fd, 'data');
+            } catch (error) {
+                continue;
+            } finally {
+                fs.closeSync(file);
+            }
+        }
+    }
+
+    static fileRetryLeak(): void {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const file = fs.openSync('x');
+            try {
+                fs.writeSync(file.fd, 'data');
+            } catch (error) {
+                continue;
+            }
+            fs.closeSync(file);
+        }
+    }
+
+    static callbackResultFinallyHelper(store: relationalStore.RdbStore, predicates: Object): Promise<boolean> {
+        return new Promise<boolean>(resolve => {
+            store.query(predicates, [], (err, result) => {
+                try {
+                    if (err) {
+                        resolve(false);
+                        return;
+                    }
+                    resolve(result?.rowCount > 0);
+                } finally {
+                    PlatformCases.closeCallbackResult(result);
+                }
+            });
+        });
+    }
+
+    static closeCallbackResult(result: rdb.ResultSet | relationalStore.ResultSet | undefined): void {
+        if (result && !result.isClosed) result.close();
+    }
+
+    static async httpRetryCleanedInFinally(): Promise<boolean> {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const request = http.createHttp();
+            try {
+                await request.request('https://example.test');
+            } catch (error) {
+                continue;
+            } finally {
+                request.destroy();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    static async httpConditionalRetryCleanedInFinally(candidates: string[]): Promise<boolean> {
+        for (const url of candidates) {
+            const request = http.createHttp();
+            try {
+                await request.request(url);
+                if (!url) {
+                    continue;
+                }
+                if (url.length < 2) continue;
+                return true;
+            } catch (error) {
+                // Network failure proceeds to the next candidate.
+            } finally {
+                request.destroy();
+            }
+        }
+        return false;
+    }
+
+    static async httpConditionalRetryLeak(candidates: string[]): Promise<boolean> {
+        for (const url of candidates) {
+            const request = http.createHttp();
+            try {
+                await request.request(url);
+                if (!url) {
+                    continue;
+                }
+                if (url.length < 2) continue;
+                request.destroy();
+                return true;
+            } catch (error) {
+                // Network failure proceeds to the next candidate.
+                request.destroy();
+            }
+        }
+        return false;
+    }
+
     static fileWorkCleanedInFinally(): void {
         const file = fs.openSync('x');
         try { fs.writeSync(file.fd, 'data'); } finally { fs.closeSync(file); }

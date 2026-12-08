@@ -1,4 +1,4 @@
-import { findAllocatorMatches, findMatchingReleasers, isNullishReleaseConstant } from './ResourceContracts';
+import { findAllocatorMatches, findMatchingReleasers, isNullishReleaseConstant, matchesUnionReceiverRelease } from './ResourceContracts';
 import {
     ArkArrayRef,
     ArkAssignStmt,
@@ -480,6 +480,11 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             if (handle && matchesResourceHandle(fact.handles, handle, rule)) {
                 return fact.derive({ state: 'released', eventSite: stmt });
             }
+        }
+        const receiver = this.handleAt(stmt, { kind: 'base' });
+        if (receiver && hasResourceHandle(fact.handles, receiver) &&
+            rule.releasers.some(api => matchesUnionReceiverRelease(stmt, api))) {
+            return fact.derive({ state: 'released', eventSite: stmt });
         }
         return undefined;
     }

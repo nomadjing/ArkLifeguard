@@ -1,7 +1,7 @@
 import { ArkInstanceInvokeExpr, type ArkMethod, type Local, type Scene, type Stmt } from '../../adapter/arkanalyzer';
 import type { InterproceduralCFG } from '../../ifds/icfg/InterproceduralCFG';
 import { branchBypassesTarget } from '../../utils/cfg';
-import { matchesReleaserApi } from './ResourceContracts';
+import { findAllocatorMatches, matchesReleaserApi } from './ResourceContracts';
 import { getStatementLocation } from '../../utils/arkIR';
 import {
     ResourceSchedule,
@@ -85,13 +85,28 @@ export function findLateResourceLeaks(
 ): ResourceDiagnostic[] {
     const model = resolveLifecycleDispatchModel(entry, owners);
     const scene = entry.getDeclaringArkFile().getScene();
+    // Search project callees once per startup root. A wrapper can contain the only
+    // allocator several calls below the lifecycle callback, including in a cycle.
+    function canReachAcquisition(start: Stmt): boolean {
+        const pending = [...icfg.getCalleesOfCallAt(start)];
+        const visited = new Set<ArkMethod>();
+        while (pending.length) {
+            const method = pending.pop()!;
+            if (visited.has(method) || scene.hasSdkFile(method.getDeclaringArkFile().getFileSignature())) continue;
+            visited.add(method);
+            for (const stmt of method.getCfg()?.getStmts() ?? []) {
+                if (!stmt.getInvokeExpr()) continue;
+                if (findAllocatorMatches(stmt, rules).length || sdkCompletionIndex(scene, stmt) >= 0) return true;
+                for (const target of icfg.getCalleesOfCallAt(stmt)) pending.push(target);
+            }
+        }
+        return false;
+    }
     // Callback bodies can be absent from IFDS release facts. Recover pairs from
     // a completed startup/cleanup execution, matching the actual handle.
     for (const owner of model.owners) {
         for (const start of owner.startupCalls) {
-            const hasCompletion = [...icfg.getCalleesOfCallAt(start)].some(method =>
-                method.getCfg()?.getStmts().some(stmt => sdkCompletionIndex(scene, stmt) >= 0));
-            if (!hasCompletion) continue;
+            if (!canReachAcquisition(start)) continue;
             for (const end of owner.cleanupCalls) {
                 const paths: number[][] = [[]];
                 for (const path of paths) {
@@ -140,7 +155,8 @@ export function findLateResourceLeaks(
             }
         }
     }
-    return diagnostics;
+    // Different lifecycle owners can produce exactly the same source-level witness.
+    return [...new Map(diagnostics.map(diagnostic => [JSON.stringify(diagnostic), diagnostic])).values()];
 }
 
 function analyzeScenario(

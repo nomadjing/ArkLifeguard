@@ -1,7 +1,9 @@
+import fs from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Scene } from '../../src/adapter/arkanalyzer';
 import {
     DEFAULT_RESOURCE_DEFINITIONS,
+    DEFAULT_RESOURCE_RULES_CONFIG_PATH,
     ResourceRunner,
     parseResourceRuleDefinitions,
     resolveResourceRules,
@@ -11,20 +13,28 @@ import { buildResourceScene, fixturePath } from '../helpers/buildScene';
 
 describe('SDK resource rules', () => {
     let scene: Scene;
+    let allRules: readonly ResourceRule[];
     beforeAll(() => {
         scene = buildResourceScene('platform', fixturePath('resource', 'platform-sdk'));
+        const config = JSON.parse(fs.readFileSync(DEFAULT_RESOURCE_RULES_CONFIG_PATH, 'utf8'));
+        const definitions = parseResourceRuleDefinitions({
+            ...config,
+            rules: config.rules.map((rule: object) => ({ ...rule, enable: true })),
+        });
+        allRules = resolveResourceRules(scene, definitions).rules;
     });
     const run = (name: string, rules?: readonly ResourceRule[]) => {
         const method = scene.getMethods().find(method =>
             method.getDeclaringArkClass().getName() === 'PlatformCases' && method.getName() === name);
         if (!method) throw new Error(`Missing fixture ${name}`);
-        return new ResourceRunner(scene, rules, true).runWithDummyMain(method);
+        return new ResourceRunner(scene, rules ?? allRules, true).runWithDummyMain(method);
     };
 
-    it('resolves all eighteen resource families against SDK declarations', () => {
+    it('resolves the ten historical resource families by default', () => {
         const resolved = resolveResourceRules(scene);
         expect(resolved.unresolvedRuleIds).toEqual([]);
-        expect(resolved.rules).toHaveLength(18);
+        expect(resolved.rules).toHaveLength(10);
+        expect(allRules).toHaveLength(18);
     });
 
     it('keeps asynchronous factory acquisition contexts through a shared owner return', () => {
@@ -56,6 +66,38 @@ describe('SDK resource rules', () => {
         expect(leaking.diagnostics).toMatchObject([{ ruleId, reason: 'unreleased' }]);
         expect(leaking.diagnostics).toHaveLength(1);
         expect(run(`${name}Release`).diagnostics).toEqual([]);
+    });
+
+    it('closes a successfully assigned handle in finally after a catch return', () => {
+        const result = run('fileGuardedCatchFinally');
+        expect(result.status).toBe('success');
+        expect(result.diagnostics).toEqual([]);
+        expect(run('fileUnboundCatchFinally').diagnostics).toMatchObject([{ ruleId: 'FileNotClosed' }]);
+    });
+
+    it('executes finally before continuing to the next acquisition', () => {
+        const released = run('fileRetryCleanedInFinally');
+        const leaked = run('fileRetryLeak');
+        const http = run('httpRetryCleanedInFinally');
+        expect([released.status, leaked.status, http.status]).toEqual(['success', 'success', 'success']);
+        expect(released.diagnostics).toEqual([]);
+        expect(http.diagnostics).toEqual([]);
+        expect(leaked.diagnostics).toMatchObject([{ ruleId: 'FileNotClosed' }]);
+    });
+
+    it('executes finally on conditional continue inside a protected try', () => {
+        const safe = run('httpConditionalRetryCleanedInFinally');
+        const leak = run('httpConditionalRetryLeak');
+        expect([safe.status, leak.status]).toEqual(['success', 'success']);
+        expect(safe.diagnostics).toEqual([]);
+        expect(leak.diagnostics).toMatchObject([{ ruleId: 'HttpRequestNotDestroyed' }]);
+    });
+
+    it('binds a callback result closed by a guarded helper in finally', () => {
+        const result = run('callbackResultFinallyHelper');
+        expect(result.status).toBe('success');
+        expect(result.diagnostics).toEqual([]);
+        expect(run('callbackResultLeak').diagnostics).toMatchObject([{ ruleId: 'ResultSetNotClosed' }]);
     });
 
     it('pairs only the correct file handle, including fd aliases', () => {
@@ -253,7 +295,7 @@ describe('SDK resource rules', () => {
         expect(result.diagnostics).toEqual([]);
         expect(result.solverStatistics?.processedEdges).toBeGreaterThan(0);
         const http = result.coverage?.find(item => item.ruleId === 'HttpRequestNotDestroyed');
-        expect(http?.allocatorCalls).toBe(2);
+        expect(http?.allocatorCalls).toBe(5);
         expect(http?.reachedAllocatorCalls).toBe(0);
     });
 });

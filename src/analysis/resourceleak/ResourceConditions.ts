@@ -1,4 +1,5 @@
 import {
+    AliasType,
     ArkAssignStmt,
     ArkIfStmt,
     ArkInstanceFieldRef,
@@ -9,6 +10,7 @@ import {
     ClassType,
     Local,
     NullConstant,
+    NullType,
     NumberConstant,
     NumberType,
     RelationalBinaryOperator,
@@ -16,6 +18,8 @@ import {
     StringConstant,
     UnaryOperator,
     UndefinedConstant,
+    UndefinedType,
+    UnionType,
 } from '../../adapter/arkanalyzer';
 import {
     extractNumericConstant,
@@ -100,7 +104,12 @@ export function evaluateValidHandleCondition(
     const number = extractNumericConstant(sentinel);
     if (number === undefined) return undefined;
     // ArkAnalyzer lowers object truthiness to `object != 0`. Numeric fd 0 is valid!
-    if (number === 0 && value.getType() instanceof ClassType) {
+    const type = value.getType();
+    const members = type instanceof UnionType
+        ? type.flatType().map(member => member instanceof AliasType ? member.getOriginalType() : member)
+        : [type];
+    if (number === 0 && members.some(member => member instanceof ClassType) &&
+        members.every(member => member instanceof ClassType || member instanceof NullType || member instanceof UndefinedType)) {
         return equal ? false : unequal ? true : undefined;
     }
     if (rule.handleValidity !== 'non-negative' || !(value.getType() instanceof NumberType)) return undefined;

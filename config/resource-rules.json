@@ -1,204 +1,216 @@
 {
-  "schemaVersion": 1,
-  "rules": [
-    {
-      "id": "HttpRequestNotDestroyed",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.net.http", "methods": ["createHttp"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.net.http", "owner": "HttpRequest", "methods": ["destroy"] }
-      ]
-    },
-    {
-      "id": "FileNotClosed",
-      "enable": true,
-      "handleProperties": ["fd"],
-      "handleValidity": "non-negative",
-      "allocators": [
-        { "module": "@ohos.file.fs", "methods": ["openSync", "open"], "handle": "return", "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.file.fs", "methods": ["closeSync", "close"], "handle": { "param": 0 } }
-      ]
-    },
-    {
-      "id": "FileIONotClosed",
-      "enable": true,
-      "handleValidity": "non-negative",
-      "allocators": [
-        { "module": "@ohos.fileio", "methods": ["openSync", "open"], "handle": "return", "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.fileio", "methods": ["closeSync", "close"], "handle": { "param": 0 } }
-      ]
-    },
-    {
-      "id": "ImageSourceNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.image", "methods": ["createImageSource"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.image", "owner": "ImageSource", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "PixelMapNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.image", "methods": ["createPixelMap", "createPixelMapSync"], "handle": "return", "callback": { "argumentIndex": 2, "resultIndex": 1, "errorIndex": 0 } },
-        { "module": "@ohos.multimedia.image", "owner": "ImageSource", "methods": ["createPixelMap", "createPixelMapSync"], "handle": "return", "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.image", "owner": "PixelMap", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "ImagePackerNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.image", "methods": ["createImagePacker"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.image", "owner": "ImagePacker", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "AVPlayerNotReleased",
-      "enable": true,
-      "releasedWhen": [
-        { "property": "state", "equals": "released" }
-      ],
-      "allocators": [
-        { "module": "@ohos.multimedia.media", "methods": ["createAVPlayer"], "handle": "return", "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.media", "owner": "AVPlayer", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "AVRecorderNotReleased",
-      "enable": true,
-      "releasedWhen": [
-        { "property": "state", "equals": "released" }
-      ],
-      "allocators": [
-        { "module": "@ohos.multimedia.media", "methods": ["createAVRecorder"], "handle": "return", "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.media", "owner": "AVRecorder", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "VideoPlayerNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.media", "methods": ["createVideoPlayer"], "handle": "return", "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.media", "owner": "VideoPlayer", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "AudioPlayerNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.media", "methods": ["createAudioPlayer"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.media", "owner": "AudioPlayer", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "AudioRendererNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.audio", "methods": ["createAudioRenderer"], "handle": "return", "callback": { "argumentIndex": 1, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.audio", "owner": "AudioRenderer", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "AudioCapturerNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.audio", "methods": ["createAudioCapturer"], "handle": "return", "callback": { "argumentIndex": 1, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.audio", "owner": "AudioCapturer", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "CaptureSessionNotReleased",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCaptureSession", "createSession"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.camera", "owner": "CaptureSession", "methods": ["release"] },
-        { "module": "@ohos.multimedia.camera", "owner": "Session", "methods": ["release"] }
-      ]
-    },
-    {
-      "id": "CameraInputNotClosed",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCameraInput"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.camera", "owner": "CameraInput", "methods": ["close"] }
-      ]
-    },
-    {
-      "id": "ResultSetNotClosed",
-      "enable": true,
-      "releasedWhen": [
-        { "property": "isClosed", "equals": true }
-      ],
-      "allocators": [
-        { "module": "@ohos.data.relationalStore", "owner": "RdbStore", "methods": ["query", "querySync", "querySql", "querySqlSync"], "handle": "return", "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.data.relationalStore", "owner": "ResultSet", "methods": ["close"] }
-      ]
-    },
-    {
-      "id": "RdbResultSetNotClosed",
-      "enable": true,
-      "releasedWhen": [
-        { "property": "isClosed", "equals": true }
-      ],
-      "allocators": [
-        { "module": "@ohos.data.rdb", "owner": "RdbStore", "methods": ["query", "querySql"], "handle": "return", "callback": { "argumentIndex": 2, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "data/rdb/resultSet", "owner": "ResultSet", "methods": ["close"] },
-        { "module": "@ohos.data.rdb", "owner": "ResultSet", "methods": ["close"] }
-      ]
-    },
-    {
-      "id": "SuspendDelayNotCancelled",
-      "enable": true,
-      "handleProperties": ["requestId"],
-      "allocators": [
-        { "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["requestSuspendDelay"], "handle": "return" }
-      ],
-      "releasers": [
-        { "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["cancelSuspendDelay"], "handle": { "param": 0 } }
-      ]
-    },
-    {
-      "id": "AVSessionNotDestroyed",
-      "enable": true,
-      "allocators": [
-        { "module": "@ohos.multimedia.avsession", "methods": ["createAVSession"], "handle": "return", "callback": { "argumentIndex": 3, "resultIndex": 1, "errorIndex": 0 } }
-      ],
-      "releasers": [
-        { "module": "@ohos.multimedia.avsession", "owner": "AVSession", "methods": ["destroy"] }
-      ]
-    }
-  ]
+    "schemaVersion": 1,
+    "rules": [
+        {
+            "id": "HttpRequestNotDestroyed",
+            "enable": true,
+            "allocators": [{ "module": "@ohos.net.http", "methods": ["createHttp"], "handle": "return" }],
+            "releasers": [{ "module": "@ohos.net.http", "owner": "HttpRequest", "methods": ["destroy"] }]
+        },
+        {
+            "id": "FileNotClosed",
+            "enable": true,
+            "handleProperties": ["fd"],
+            "handleValidity": "non-negative",
+            "allocators": [
+                {
+                    "module": "@ohos.file.fs",
+                    "methods": ["openSync", "open"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.file.fs", "methods": ["closeSync", "close"], "handle": { "param": 0 } }]
+        },
+        {
+            "id": "FileIONotClosed",
+            "enable": true,
+            "handleValidity": "non-negative",
+            "allocators": [
+                {
+                    "module": "@ohos.fileio",
+                    "methods": ["openSync", "open"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.fileio", "methods": ["closeSync", "close"], "handle": { "param": 0 } }]
+        },
+        {
+            "id": "ImageSourceNotReleased",
+            "enable": true,
+            "allocators": [{ "module": "@ohos.multimedia.image", "methods": ["createImageSource"], "handle": "return" }],
+            "releasers": [{ "module": "@ohos.multimedia.image", "owner": "ImageSource", "methods": ["release"] }]
+        },
+        {
+            "id": "PixelMapNotReleased",
+            "enable": true,
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.image",
+                    "methods": ["createPixelMap", "createPixelMapSync"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 2, "resultIndex": 1, "errorIndex": 0 }
+                },
+                {
+                    "module": "@ohos.multimedia.image",
+                    "owner": "ImageSource",
+                    "methods": ["createPixelMap", "createPixelMapSync"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.image", "owner": "PixelMap", "methods": ["release"] }]
+        },
+        {
+            "id": "ImagePackerNotReleased",
+            "enable": true,
+            "allocators": [{ "module": "@ohos.multimedia.image", "methods": ["createImagePacker"], "handle": "return" }],
+            "releasers": [{ "module": "@ohos.multimedia.image", "owner": "ImagePacker", "methods": ["release"] }]
+        },
+        {
+            "id": "AVPlayerNotReleased",
+            "enable": true,
+            "releasedWhen": [{ "property": "state", "equals": "released" }],
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.media",
+                    "methods": ["createAVPlayer"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.media", "owner": "AVPlayer", "methods": ["release"] }]
+        },
+        {
+            "id": "AVRecorderNotReleased",
+            "enable": true,
+            "releasedWhen": [{ "property": "state", "equals": "released" }],
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.media",
+                    "methods": ["createAVRecorder"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.media", "owner": "AVRecorder", "methods": ["release"] }]
+        },
+        {
+            "id": "VideoPlayerNotReleased",
+            "enable": true,
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.media",
+                    "methods": ["createVideoPlayer"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 0, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.media", "owner": "VideoPlayer", "methods": ["release"] }]
+        },
+        {
+            "id": "AudioPlayerNotReleased",
+            "enable": true,
+            "allocators": [{ "module": "@ohos.multimedia.media", "methods": ["createAudioPlayer"], "handle": "return" }],
+            "releasers": [{ "module": "@ohos.multimedia.media", "owner": "AudioPlayer", "methods": ["release"] }]
+        },
+        {
+            "id": "AudioRendererNotReleased",
+            "enable": true,
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.audio",
+                    "methods": ["createAudioRenderer"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 1, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.audio", "owner": "AudioRenderer", "methods": ["release"] }]
+        },
+        {
+            "id": "AudioCapturerNotReleased",
+            "enable": true,
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.audio",
+                    "methods": ["createAudioCapturer"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 1, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.audio", "owner": "AudioCapturer", "methods": ["release"] }]
+        },
+        {
+            "id": "CaptureSessionNotReleased",
+            "enable": true,
+            "allocators": [
+                { "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCaptureSession", "createSession"], "handle": "return" }
+            ],
+            "releasers": [
+                { "module": "@ohos.multimedia.camera", "owner": "CaptureSession", "methods": ["release"] },
+                { "module": "@ohos.multimedia.camera", "owner": "Session", "methods": ["release"] }
+            ]
+        },
+        {
+            "id": "CameraInputNotClosed",
+            "enable": true,
+            "allocators": [{ "module": "@ohos.multimedia.camera", "owner": "CameraManager", "methods": ["createCameraInput"], "handle": "return" }],
+            "releasers": [{ "module": "@ohos.multimedia.camera", "owner": "CameraInput", "methods": ["close"] }]
+        },
+        {
+            "id": "ResultSetNotClosed",
+            "enable": true,
+            "handleValidity": "non-null",
+            "releasedWhen": [{ "property": "isClosed", "equals": true }],
+            "allocators": [
+                {
+                    "module": "@ohos.data.relationalStore",
+                    "owner": "RdbStore",
+                    "methods": ["query", "querySync", "querySql", "querySqlSync"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": "last", "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.data.relationalStore", "owner": "ResultSet", "methods": ["close"] }]
+        },
+        {
+            "id": "RdbResultSetNotClosed",
+            "enable": true,
+            "releasedWhen": [{ "property": "isClosed", "equals": true }],
+            "allocators": [
+                {
+                    "module": "@ohos.data.rdb",
+                    "owner": "RdbStore",
+                    "methods": ["query", "querySql"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 2, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [
+                { "module": "data/rdb/resultSet", "owner": "ResultSet", "methods": ["close"] },
+                { "module": "@ohos.data.rdb", "owner": "ResultSet", "methods": ["close"] }
+            ]
+        },
+        {
+            "id": "SuspendDelayNotCancelled",
+            "enable": true,
+            "handleProperties": ["requestId"],
+            "allocators": [{ "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["requestSuspendDelay"], "handle": "return" }],
+            "releasers": [{ "module": "@ohos.resourceschedule.backgroundTaskManager", "methods": ["cancelSuspendDelay"], "handle": { "param": 0 } }]
+        },
+        {
+            "id": "AVSessionNotDestroyed",
+            "enable": true,
+            "allocators": [
+                {
+                    "module": "@ohos.multimedia.avsession",
+                    "methods": ["createAVSession"],
+                    "handle": "return",
+                    "callback": { "argumentIndex": 3, "resultIndex": 1, "errorIndex": 0 }
+                }
+            ],
+            "releasers": [{ "module": "@ohos.multimedia.avsession", "owner": "AVSession", "methods": ["destroy"] }]
+        }
+    ]
 }
