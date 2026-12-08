@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ArkStaticInvokeExpr, Scene, SceneConfig, type Stmt } from '../../src/adapter/arkanalyzer';
-import { createArkUiSynchronousCallbackModel } from '../../src/analysis/callgraph/ArkUiSynchronousCallbacks';
+import { createArkUiSynchronousCallbackModel } from '../../src/analysis/nullness/NullnessCallGraph';
 import { createNullnessInterproceduralCFG } from '../../src/analysis/nullness/NullnessCallGraph';
 
 describe('verified ArkUI synchronous callbacks', () => {
