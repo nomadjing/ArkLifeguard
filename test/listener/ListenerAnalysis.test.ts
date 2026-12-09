@@ -265,6 +265,18 @@ describe('listener registration cleanup obligations without capture analysis', (
         const coverage = result.coverage?.find(rule => rule.ruleId === 'EmitterRegistration');
         expect(coverage?.reachedAllocatorCalls).toBe(1);
     });
+    it('discovers and matches registrations in a Promise.then success callback', () => {
+        const result = run('PromiseThenRegistration');
+        expect(result.success, result.error).toBe(true);
+        const coverage = result.coverage?.find(rule => rule.ruleId === 'EventHubRegistration');
+        expect(coverage?.reachedAllocatorCalls).toBe(2);
+        expect(result.diagnostics).toMatchObject([{ ruleId: 'EventHubRegistration' }]);
+    });
+    it('discovers registrations in the SDK WindowStage.loadContent callback', () => {
+        const result = run('WindowStageCallbackRegistration');
+        expect(result.success, result.error).toBe(true);
+        expect(result.diagnostics).toMatchObject([{ ruleId: 'EmitterRegistration' }]);
+    });
     it('fails explicitly for missing or invalid rules', () => {
         expect(new ListenerRunner(scene, []).runWithDummyMain(entry('EventLeak')).success).toBe(false);
         const rule = resolveListenerRules(scene).rules[0];

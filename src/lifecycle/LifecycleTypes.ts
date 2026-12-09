@@ -336,6 +336,12 @@ export enum UIEventType {
   ON_APPEAR = "onAppear",
   /** 消失事件 */
   ON_DISAPPEAR = "onDisAppear",
+  NAV_WILL_APPEAR = "onWillAppear",
+  NAV_WILL_SHOW = "onWillShow",
+  NAV_SHOWN = "onShown",
+  NAV_WILL_HIDE = "onWillHide",
+  NAV_HIDDEN = "onHidden",
+  NAV_WILL_DISAPPEAR = "onWillDisappear",
   /** 拖拽开始 */
   ON_DRAG_START = "onDragStart",
   ON_DRAG_ENTER = "onDragEnter",
@@ -360,6 +366,17 @@ export enum UIEventType {
   ON_MOUSE = "onMouse",
   ON_VISIBLE_AREA_CHANGE = "onVisibleAreaChange",
 }
+
+export const NAV_DESTINATION_EXIT_EVENTS: readonly UIEventType[] = [
+  UIEventType.NAV_WILL_HIDE,
+  UIEventType.NAV_HIDDEN,
+  UIEventType.NAV_WILL_DISAPPEAR,
+];
+
+export const NAV_DESTINATION_EVENTS = new Set<string>([
+  UIEventType.NAV_WILL_APPEAR, UIEventType.NAV_WILL_SHOW, UIEventType.NAV_SHOWN,
+  ...NAV_DESTINATION_EXIT_EVENTS,
+]);
 
 // ============================================================================
 // 第五部分：DummyMain 构建配置

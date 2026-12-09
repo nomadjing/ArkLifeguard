@@ -23,6 +23,7 @@ import {
   COMPONENT_LOOP_STAGES,
   ComponentInfo,
   ComponentLifecycleStage,
+  NAV_DESTINATION_EXIT_EVENTS,
 } from "./LifecycleTypes";
 
 /**
@@ -115,6 +116,7 @@ export class FlatLifecycleModelCreator extends LifecycleModelCreator {
 
       if (this.config.enableFineGrainedUICallbacks) {
         for (const callback of component.uiCallbacks) {
+          if (NAV_DESTINATION_EXIT_EVENTS.includes(callback.eventType)) continue;
           this.addCallbackDispatch(
             cfg,
             loopBlock,
@@ -207,16 +209,6 @@ export class FlatLifecycleModelCreator extends LifecycleModelCreator {
     cfg.addBlock(event);
     this.linkBlocks(dispatcher, event);
     if (!this.config.singleCallback) this.linkBlocks(event, dispatcher);
-  }
-
-  private uniqueComponents(): ComponentInfo[] {
-    const seen = new Set<string>();
-    return this.components.filter((component) => {
-      const signature = component.signature.toString();
-      if (seen.has(signature)) return false;
-      seen.add(signature);
-      return true;
-    });
   }
 
   private linkBlocks(from: BasicBlock, to: BasicBlock): void {

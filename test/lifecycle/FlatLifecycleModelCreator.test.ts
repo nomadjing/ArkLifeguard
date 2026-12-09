@@ -37,6 +37,18 @@ function invokedNames(block: BasicBlock): string[] {
 }
 
 describe('standard flat DummyMain generator', () => {
+    it('dispatches destination visibility and models ordered navigation teardown', () => {
+        const creator = createLifecycleModelCreator(buildLifecycleScene('showcase'));
+        creator.create();
+        const owner = creator.getLifecycleDispatchModel().owners.find(owner =>
+            owner.classSignature.includes('SettingsDestination'))!;
+        const names = (calls: readonly Stmt[]) => calls.map(stmt =>
+            stmt.getInvokeExpr()!.getMethodSignature().getMethodSubSignature().getMethodName());
+        expect(names(owner.dispatchGroups.flat())).toContain('handleShown');
+        expect(names(owner.dispatchGroups.flat())).not.toContain('handleHidden');
+        expect(names(owner.cleanupCalls)).toEqual(['handleHidden', 'handleWillDisappear', 'aboutToDisappear']);
+    });
+
     it('uses the flat model by default and separates start, loop and end callbacks', () => {
         const creator = createLifecycleModelCreator(buildLifecycleScene('simple'));
         creator.create();

@@ -1,5 +1,6 @@
 import emitter from '@ohos.events.emitter';
 import EventHub from '@ohos.app.ability.EventHub';
+import window from '@ohos.window';
 const SHARED_EVENT = 42;
 class Roots { static owner: Object | null = null; static buffer: ArrayBuffer | null = null; static items: Object[] = []; static map: Map<number, Object> = new Map(); static weak: WeakRef<Object> | null = null; static first: EventHub; static second: EventHub; static interval: number = 0; static other: number = 0; static PLAYER_EVENT = { eventId: 77 }; }
 class EventLeak { value = 1; onCreate() { emitter.on({eventId: 1}, () => { this.value++; }); } onDestroy() {} }
@@ -355,6 +356,19 @@ export class Cases {
  }
  static NestedCallbackRegistrationCase() {
      emitter.on({eventId: 1}, () => { emitter.on({eventId: 2}, () => {}); });
+ }
+ static PromiseThenRegistrationCase() {
+     Promise.resolve().then(() => {
+         const hub = new EventHub();
+         hub.on('kept', () => {});
+         hub.on('cleaned', () => {});
+         hub.off('cleaned');
+     });
+ }
+ static WindowStageCallbackRegistrationCase(stage: window.WindowStage) {
+     stage.loadContent('pages/Index', () => {
+         emitter.on({eventId: 5}, () => {});
+     });
  }
  static StableFieldListenerCase() { const owner = new StableFieldListener(); owner.onCreate(); owner.onDestroy(); }
  static ReplacedFieldListenerCase() { const owner = new ReplacedFieldListener(); owner.onCreate(); owner.onDestroy(); }

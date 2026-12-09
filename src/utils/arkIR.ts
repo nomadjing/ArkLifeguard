@@ -1,4 +1,5 @@
 import {
+    type AbstractInvokeExpr,
     ArkAssignStmt,
     ArkAwaitExpr,
     ArkCastExpr,
@@ -136,7 +137,7 @@ export function isBuiltinPromiseInvoke(
 
 export function getProjectFunctionArgumentMethod(
     scene: Scene,
-    invoke: ArkInstanceInvokeExpr,
+    invoke: AbstractInvokeExpr,
     index: number,
 ): ArkMethod | null {
     const type = invoke.getArgs()[index]?.getType();

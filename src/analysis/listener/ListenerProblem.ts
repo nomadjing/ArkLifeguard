@@ -3,13 +3,14 @@ import {
     type ArkMethod, type Scene, type Stmt,
 } from '../../adapter/arkanalyzer';
 import type { FlowFunction } from '../../ifds/DataflowProblem';
-import { isDirectCallee } from '../../utils/arkIR';
+import { getProjectFunctionArgumentMethod, isBuiltinPromiseInvoke, isDirectCallee } from '../../utils/arkIR';
 import { ResourceProblem } from '../resourceleak/ResourceProblem';
 import { ResourceFact, listenerHandleKey } from '../resourceleak/ResourceFact';
 import { ListenerIdentity } from './ListenerIdentity';
 import { ListenerEffects } from './ListenerEffects';
 import type { ListenerRule } from './ListenerRules';
 import type { ResourceRule } from '../resourceleak/rules/ResourceRules';
+import { matchesSdkDeclarationFile } from '../resourceleak/rules/RuleConfigLoader';
 
 export function listenerContracts(rules: readonly ListenerRule[]): ResourceRule[] {
     return rules.map(rule => ({ id: rule.id, scope: 'listener',
@@ -21,12 +22,12 @@ export function listenerContracts(rules: readonly ListenerRule[]): ResourceRule[
     }));
 }
 
-/** IFDS registration obligations. Callback bodies are never executed as registration effects. */
+/** IFDS registration obligations. Listener callbacks are not executed by registration. */
 export class ListenerProblem extends ResourceProblem {
     private readonly identities: ListenerIdentity;
     private readonly effects: ListenerEffects;
     constructor(entry: Stmt, method: ArkMethod, private readonly listenerRules: readonly ListenerRule[],
-        scene: Scene, successors: (stmt: Stmt) => readonly Stmt[]) {
+        private readonly scene: Scene, successors: (stmt: Stmt) => readonly Stmt[]) {
         super(entry, method, listenerContracts(listenerRules), successors);
         for (const rule of listenerRules) {
             for (const index of [rule.callbackIndex, rule.eventIndex, rule.releaseEventIndex, rule.releaseCallbackIndex]) {
@@ -36,10 +37,34 @@ export class ListenerProblem extends ResourceProblem {
         this.identities = new ListenerIdentity(scene, successors);
         this.effects = new ListenerEffects(scene, listenerRules);
     }
+
+    private registrationContinuation(stmt: Stmt): ArkMethod | null {
+        const invoke = stmt.getInvokeExpr();
+        if (!invoke) return null;
+        if (isBuiltinPromiseInvoke(invoke, 'then')) {
+            return getProjectFunctionArgumentMethod(this.scene, invoke, 0);
+        }
+        const signature = invoke.getMethodSignature();
+        const owner = signature.getDeclaringClassSignature();
+        const file = owner.getDeclaringFileSignature();
+        if (!matchesSdkDeclarationFile(file.getFileName(), '@ohos.window.d.ts') || !this.scene.hasSdkFile(file)) {
+            return null;
+        }
+        const name = signature.getMethodSubSignature().getMethodName();
+        if (name === 'getLastWindow' ||
+            (owner.getClassName() === 'WindowStage' && (name === 'getMainWindow' || name === 'loadContent'))) {
+            return getProjectFunctionArgumentMethod(this.scene, invoke, invoke.getArgs().length - 1);
+        }
+        return null;
+    }
+
     override getCallFlowFunction(stmt: Stmt, method: ArkMethod): FlowFunction<ResourceFact> {
         const signature = stmt.getInvokeExpr()?.getMethodSignature().toString();
-        // Even the zero fact must not enter callbacks merely because registration
-        // or Promise.then exposed them as possible call-graph targets.
+        if (this.registrationContinuation(stmt) === method) {
+            // Discover obligations created by supported callbacks without treating them as
+            // guaranteed cleanup for registrations already live at the call.
+            return { getDataFacts: fact => fact.isZero() ? new Set([fact]) : new Set() };
+        }
         if (!isDirectCallee(stmt, method) || this.listenerRules.some(rule =>
             rule.allocators.includes(signature!) || rule.releasers.includes(signature!))) {
             return { getDataFacts: () => new Set() };

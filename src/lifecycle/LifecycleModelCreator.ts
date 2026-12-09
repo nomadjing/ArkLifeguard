@@ -72,6 +72,7 @@ import {
   ABILITY_END_STAGES,
   UICallbackInfo,
   UIEventType,
+  NAV_DESTINATION_EXIT_EVENTS,
   LifecycleModelConfig,
   LifecycleModelStatistics,
   DEFAULT_LIFECYCLE_CONFIG,
@@ -329,9 +330,9 @@ export abstract class LifecycleModelCreator {
 
   /** Window teardown starts before component cleanup and ends before Ability destruction. */
   protected addEndInvocations(block: BasicBlock): void {
-    const addCleanup = (receiver: Local, method: ArkMethod) => {
+    const addCleanup = (receiver: Local, method: ArkMethod, event?: UIEventType) => {
       const owner = this.dispatchOwners.get(receiver)!;
-      owner.cleanupCalls.push(this.addMethodInvocation(block, receiver, method));
+      owner.cleanupCalls.push(this.addMethodInvocation(block, receiver, method, event));
       const signature = method.getSignature().toString();
       if (!owner.endMethods.includes(signature)) owner.endMethods.push(signature);
     };
@@ -343,6 +344,17 @@ export abstract class LifecycleModelCreator {
     };
     if (this.config.lifecycleOrder.includes(AbilityLifecycleStage.WINDOW_STAGE_WILL_DESTROY)) {
       invokeAbilityStage(AbilityLifecycleStage.WINDOW_STAGE_WILL_DESTROY);
+    }
+    if (this.config.enableFineGrainedUICallbacks) {
+      for (const event of NAV_DESTINATION_EXIT_EVENTS) {
+        for (const component of this.uniqueComponents()) {
+          for (const callback of component.uiCallbacks) {
+            if (callback.eventType === event) {
+              addCleanup(this.getOrCreateClassInstance(component.arkClass), callback.callbackMethod, event);
+            }
+          }
+        }
+      }
     }
     for (const stage of [
       ComponentLifecycleStage.ABOUT_TO_DISAPPEAR,
@@ -359,6 +371,15 @@ export abstract class LifecycleModelCreator {
         invokeAbilityStage(stage);
       }
     }
+  }
+
+  protected uniqueComponents(): ComponentInfo[] {
+    const unique = new Map<string, ComponentInfo>();
+    for (const component of this.components) {
+      const signature = component.signature.toString();
+      if (!unique.has(signature)) unique.set(signature, component);
+    }
+    return [...unique.values()];
   }
 
   protected addStaticInitialization(cfg: Cfg, entryBlock: BasicBlock): void {

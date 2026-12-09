@@ -39,7 +39,7 @@ import {
   Stmt,
 } from "../adapter/arkanalyzer";
 //自定义模块导入
-import { UICallbackInfo, UIEventType, ComponentInfo } from "./LifecycleTypes";
+import { UICallbackInfo, UIEventType, ComponentInfo, NAV_DESTINATION_EVENTS } from "./LifecycleTypes";
 
 // ============================================================================
 // 常量定义
@@ -204,7 +204,8 @@ export class ViewTreeCallbackExtractor {
     // 遍历节点的 attributes（属性和事件）
     for (const [attributeName, attributeValue] of node.attributes) {
       // 检查是否是事件属性
-      if (!this.isEventAttribute(attributeName)) {
+      if (!this.isEventAttribute(attributeName) ||
+          (NAV_DESTINATION_EVENTS.has(attributeName) && node.name !== "NavDestination")) {
         continue;
       }
 

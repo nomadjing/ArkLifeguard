@@ -13,6 +13,10 @@ export struct SettingsDestination {
     console.info('SettingsDestination: aboutToDisappear');
   }
 
+  handleShown(): void {}
+  handleHidden(): void {}
+  handleWillDisappear(): void {}
+
   build() {
     NavDestination() {
       Column({ space: 12 }) {
@@ -24,5 +28,8 @@ export struct SettingsDestination {
       .padding(24)
     }
     .title('Settings')
+    .onShown(this.handleShown)
+    .onHidden(this.handleHidden)
+    .onWillDisappear(this.handleWillDisappear)
   }
 }
