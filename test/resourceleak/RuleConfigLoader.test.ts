@@ -2,10 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { loadListenerRuleDefinitions, parseListenerRuleDefinitions } from '../../src/analysis/listener';
 import {
-    loadListenerRuleDefinitions,
     loadResourceRuleDefinitions,
-    parseListenerRuleDefinitions,
     parseResourceRuleDefinitions,
 } from '../../src/analysis/resourceleak';
 
@@ -13,7 +12,7 @@ describe('RuleConfigLoader', () => {
     it('loads built-in default resource and listener configurations', () => {
         const resources = loadResourceRuleDefinitions();
         const listeners = loadListenerRuleDefinitions();
-        expect(resources).toHaveLength(10);
+        expect(resources).toHaveLength(18);
         expect(listeners).toHaveLength(9);
         expect(resources.find(item => item.id === 'FileNotClosed')?.releasers[0].handle)
             .toEqual({ kind: 'param', index: 0 });
@@ -73,7 +72,7 @@ describe('RuleConfigLoader', () => {
         });
         expect(extended.map(rule => rule.id)).not.toContain('AudioRendererNotReleased');
         expect(extended.map(rule => rule.id)).toContain('CustomSocketNotClosed');
-        expect(extended).toHaveLength(10);
+        expect(extended).toHaveLength(loadResourceRuleDefinitions().length);
     });
 
     it('applies resource enable flags after merging inherited rules', () => {
