@@ -334,6 +334,8 @@ export enum UIEventType {
   ON_CHANGE = "onChange",
   /** 出现事件 */
   ON_APPEAR = "onAppear",
+  XCOMPONENT_LOAD = "onLoad",
+  CANVAS_READY = "onReady",
   /** 消失事件 */
   ON_DISAPPEAR = "onDisAppear",
   NAV_WILL_APPEAR = "onWillAppear",

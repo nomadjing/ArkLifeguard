@@ -103,6 +103,23 @@ describe('ViewTreeCallbackExtractor', () => {
         expect(call).toBeInstanceOf(ArkStaticInvokeExpr);
     });
 
+    it('dispatches Canvas ready and XComponent load callbacks from DummyMain', () => {
+        const scene = buildLifecycleScene('callback-shapes');
+        const creator = createLifecycleModelCreator(scene);
+        creator.create();
+        const callbacks = creator.getComponents()[0].uiCallbacks;
+        for (const [componentType, eventType] of [
+            ['Canvas', UIEventType.CANVAS_READY],
+            ['XComponent', UIEventType.XCOMPONENT_LOAD],
+        ]) {
+            const callback = callbacks.find(item => item.componentType === componentType && item.eventType === eventType);
+            expect(callback).toBeDefined();
+            expect(creator.getDummyMain().getCfg()!.getStmts().some(stmt =>
+                stmt.getInvokeExpr()?.getMethodSignature().toString() === callback!.callbackMethod.getSignature().toString(),
+            )).toBe(true);
+        }
+    });
+
     it('resolves multiple targets and typed registration arguments without duplicating a target', () => {
         const scene = buildLifecycleScene('complex-ui');
         const component = getClass(scene, 'HomePage');

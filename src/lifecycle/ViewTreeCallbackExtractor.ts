@@ -205,6 +205,8 @@ export class ViewTreeCallbackExtractor {
     for (const [attributeName, attributeValue] of node.attributes) {
       // 检查是否是事件属性
       if (!this.isEventAttribute(attributeName) ||
+          (attributeName === UIEventType.XCOMPONENT_LOAD && node.name !== "XComponent") ||
+          (attributeName === UIEventType.CANVAS_READY && node.name !== "Canvas") ||
           (NAV_DESTINATION_EVENTS.has(attributeName) && node.name !== "NavDestination")) {
         continue;
       }
