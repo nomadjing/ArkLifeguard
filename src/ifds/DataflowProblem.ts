@@ -65,6 +65,9 @@ export abstract class DataflowProblem<D> {
 
     getFactStatisticsKey(_fact: D): string { return 'unclassified'; }
 
+    /** Use the original throw site when it affects handler transfer or reporting. */
+    getExceptionalSummaryNode(node: Stmt, _fact: D): Stmt { return node; }
+
     /**
      * Return a stable semantic hash for one fact. Equal facts must have the same
      * hash. The constant fallback preserves correctness for existing problems,

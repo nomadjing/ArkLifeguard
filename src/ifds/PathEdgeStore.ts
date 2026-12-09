@@ -2,7 +2,7 @@ import type { Stmt } from "../adapter/arkanalyzer";
 import type { FactSemantics } from "./FactSemantics";
 import { PathEdge } from "./PathEdge";
 
-type EndFactIndex<D> = Map<number, PathEdge<D>[]>;
+type EndFactIndex<D> = Map<number, PathEdge<D> | PathEdge<D>[]>;
 type EndNodeIndex<D> = Map<Stmt, EndFactIndex<D>>;
 
 export interface PathEdgeInsertResult {
@@ -19,24 +19,29 @@ export class PathEdgeStore<D> {
   constructor(private readonly semantics: FactSemantics<D>) {}
 
   addIfAbsent(edge: PathEdge<D>): PathEdgeInsertResult {
-    const bucket = this.getBucket(edge, false);
+    const index = this.getEndFactIndex(edge);
+    const startHash = this.semantics.factHash(edge.edgeStart.fact);
+    const endHash = this.semantics.factHash(edge.edgeEnd.fact);
+    const hash = (Math.imul(startHash, 31) + endHash) | 0;
+    const bucket = index.get(hash);
     let candidateChecks = 0;
     let factEqualityChecks = 0;
-    for (const existing of bucket ?? []) {
+    const matches = (existing: PathEdge<D>): boolean => {
       candidateChecks++;
       factEqualityChecks++;
       if (!this.semantics.factEqual(existing.edgeEnd.fact, edge.edgeEnd.fact))
-        continue;
+        return false;
       factEqualityChecks++;
-      if (
-        this.semantics.factEqual(existing.edgeStart.fact, edge.edgeStart.fact)
-      ) {
-        return { inserted: false, candidateChecks, factEqualityChecks };
-      }
+      return this.semantics.factEqual(existing.edgeStart.fact, edge.edgeStart.fact);
+    };
+    if (Array.isArray(bucket) ? bucket.some(matches) : bucket && matches(bucket)) {
+      return { inserted: false, candidateChecks, factEqualityChecks };
     }
 
     this.edges.add(edge);
-    this.getBucket(edge, true)!.push(edge);
+    // Allocate a bucket array only when hashes actually collide.
+    if (Array.isArray(bucket)) bucket.push(edge);
+    else index.set(hash, bucket ? [bucket, edge] : edge);
     return { inserted: true, candidateChecks, factEqualityChecks };
   }
 
@@ -64,34 +69,18 @@ export class PathEdgeStore<D> {
     return this.edges.size;
   }
 
-  private getBucket(
-    edge: PathEdge<D>,
-    create: boolean,
-  ): PathEdge<D>[] | undefined {
+  private getEndFactIndex(edge: PathEdge<D>): EndFactIndex<D> {
     let byEndNode = this.index.get(edge.edgeStart.node);
     if (!byEndNode) {
-      if (!create) return undefined;
       byEndNode = new Map();
       this.index.set(edge.edgeStart.node, byEndNode);
     }
 
     let byFactHash = byEndNode.get(edge.edgeEnd.node);
     if (!byFactHash) {
-      if (!create) return undefined;
       byFactHash = new Map();
       byEndNode.set(edge.edgeEnd.node, byFactHash);
     }
-
-    const startHash = this.semantics.factHash(edge.edgeStart.fact);
-    const endHash = this.semantics.factHash(edge.edgeEnd.fact);
-    // Combining hashes removes a Map per start fact. addIfAbsent still
-    // compares both facts, including collisions introduced by this pairing.
-    const hash = (Math.imul(startHash, 31) + endHash) | 0;
-    let bucket = byFactHash.get(hash);
-    if (!bucket && create) {
-      bucket = [];
-      byFactHash.set(hash, bucket);
-    }
-    return bucket;
+    return byFactHash;
   }
 }

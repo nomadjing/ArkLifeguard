@@ -14,7 +14,7 @@ describe('application source scan boundaries', () => {
         '.git/samples/example.js', '.vscode/samples/demo.ts', '.hvigor/cache/Index.ts',
         '.local-generator/app/entry/src/main/ets/Index.ets', 'node_modules/pkg/Index.ts',
         'oh_modules/pkg/Index.ts', 'third_party/td/example.js', 'vendor/pkg/Index.ts',
-        'build-tools/Index.ts', 'build/Index.ts',
+        'build-tools/Index.ts', 'scripts/generate.ts', 'entry/scripts/generate.ts', 'build/Index.ts',
         'lib/Index.ets', 'libs/Index.ets', 'hvigorfile.ts', 'hvigor-wrapper.js',
         'entry/src/main/ets/Case.test.ets', 'entry/src/main/resources/rawfile/mermaid/main.js'])(
         'excludes test or resource input: %s', file => {
@@ -38,6 +38,8 @@ describe('application source scan boundaries', () => {
                 'oh_modules/pkg/Index.ts',
                 'third_party/td/example.js',
                 'vendor/pkg/Index.ts',
+                'scripts/generate.ts',
+                'entry/scripts/generate.ts',
                 'lib/Index.ets',
                 'libs/Index.ets',
                 'build/Index.ets',

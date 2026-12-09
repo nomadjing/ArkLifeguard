@@ -62,10 +62,10 @@ export class ResourceFact {
         return this.event === 'overwritten' && this.handles.length === 0 && (this.state === 'allocated' || this.state === 'unknown');
     }
 
-    atAcquisitionReturn(callSite: Stmt): ResourceFact {
+    atAcquisitionReturn(callSite: Stmt, contextDepth = 4): ResourceFact {
         return this.derive({
             // Keep a finite call context, including distinctions in middle wrappers.
-            acquisitionContext: [...this.acquisitionContext, callSite].slice(-4),
+            acquisitionContext: [...this.acquisitionContext, callSite].slice(-contextDepth),
         });
     }
 

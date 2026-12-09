@@ -62,6 +62,7 @@ export class OwnerBoundaryProblem extends DataflowProblem<ResourceFact> {
         return this.wrap(this.problem.getExceptionalExitToReturnFlowFunction(src, dst, call, callerFact), call);
     }
     override getFactStatisticsKey(fact: ResourceFact) { return this.problem.getFactStatisticsKey(fact); }
+    override getExceptionalSummaryNode(node: Stmt, fact: ResourceFact) { return this.problem.getExceptionalSummaryNode(node, fact); }
     createZeroValue() { return this.problem.createZeroValue(); }
     getEntryPoint() { return this.problem.getEntryPoint(); }
     getEntryMethod() { return this.problem.getEntryMethod(); }

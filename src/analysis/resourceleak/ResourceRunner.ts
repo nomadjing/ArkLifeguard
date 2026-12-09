@@ -134,6 +134,8 @@ export class ResourceRunner {
             const byStatement = new Map<Stmt, ResourceFact[]>();
             const exceptionalExits = new Map<Stmt, Set<ResourceFact>>();
             const includeExceptional = this.collectsExceptionalExits();
+            const reachedStatements = this.collectStatistics ? new Set<Stmt>() : undefined;
+            let reachedFacts = 0;
             for (const edge of solver.getPathEdgeSet()) {
                 if (includeExceptional && edge.edgeStart === edge.edgeEnd) {
                     for (const { node, fact } of solver.getExceptionalEndSummaries(edge.edgeStart)) {
@@ -150,13 +152,27 @@ export class ResourceRunner {
                         exceptionalExits.set(node, exits);
                     }
                 }
-                const statement = edge.edgeEnd.node;
+                const { node: statement, fact } = edge.edgeEnd;
+                if (reachedStatements) {
+                    reachedStatements.add(statement);
+                    reachedFacts++;
+                }
+                // The report only consults release witnesses, owner boundaries,
+                // lost handles and normal exits. Coverage uses reachability.
+                if (fact.state !== 'released' && (
+                    !fact.allocationSite || fact.frames.length > 0 ||
+                    (!fact.boundary && !fact.hasLostHandles() &&
+                        !(statement instanceof ArkReturnStmt || statement instanceof ArkReturnVoidStmt ||
+                            statement instanceof ArkThrowStmt))
+                )) continue;
                 const facts = byStatement.get(statement) ?? [];
-                facts.push(edge.edgeEnd.fact);
+                facts.push(fact);
                 byStatement.set(statement, facts);
             }
             const propagationStatistics = this.collectStatistics ? problem.getPropagationStatistics() : undefined;
-            const releaseCandidates = this.metadata.scope === 'resource' ? createReleaseCandidateCollector(dummyMain, icfg) : undefined;
+            const checkAsyncSchedule = this.metadata.scope === 'resource' &&
+                process.env.ARKLIFEGUARD_DISABLE_ASYNC_RESOURCE_ANALYSIS !== '1';
+            const releaseCandidates = checkAsyncSchedule ? createReleaseCandidateCollector(dummyMain, icfg) : undefined;
             const diagnostics = this.collectDiagnostics(byStatement, dummyMain, icfg, exceptionalExits, releaseCandidates?.record);
             const lateLeaks = releaseCandidates
                 ? findLateResourceLeaks(dummyMain, icfg, this.owners, this.rules, releaseCandidates)
@@ -170,12 +186,12 @@ export class ResourceRunner {
                 diagnostics: [...diagnostics.filter(d => !isAllocationOnlyDuplicate(d, lateLeaks)), ...lateLeaks],
                 ...(this.collectStatistics
                     ? {
-                          reachedStatements: byStatement.size,
-                          reachedFacts: [...byStatement.values()].reduce((sum, facts) => sum + facts.length, 0),
+                          reachedStatements: reachedStatements!.size,
+                          reachedFacts,
                           solverStatistics: solver.getStatistics(),
                           ...(propagationStatistics ? { propagationStatistics } : {}),
                           ...(collectRuleCoverage ? {
-                              coverage: collectResourceCoverage(this.scene, this.rules, stmt => byStatement.has(stmt)),
+                              coverage: collectResourceCoverage(this.scene, this.rules, stmt => reachedStatements!.has(stmt)),
                           } : {}),
                       }
                     : {}),

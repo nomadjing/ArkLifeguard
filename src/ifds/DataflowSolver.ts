@@ -193,6 +193,10 @@ export class DataflowSolver<D> {
     }
 
     private processExceptionalExit(methodEntryPoint: PathEdgePoint<D>, exceptionalExitPoint: PathEdgePoint<D>): void {
+        const node = this.problem.getExceptionalSummaryNode(exceptionalExitPoint.node, exceptionalExitPoint.fact);
+        if (node !== exceptionalExitPoint.node) {
+            exceptionalExitPoint = new PathEdgePoint(node, exceptionalExitPoint.fact);
+        }
         if (!this.summaryStore.addExceptionalEndSummary(methodEntryPoint, exceptionalExitPoint)) {
             return;
         }

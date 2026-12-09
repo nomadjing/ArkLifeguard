@@ -58,9 +58,12 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
     private readonly rulesById = new Map<string, ResourceRule>();
     private readonly releasePredicates = new Map<string, readonly ResourceReleasePredicate[]>();
     private readonly objectIds = new ObjectIdMap();
+    private readonly handleIds = new Map<string, number>();
+    private readonly valueIds = new WeakMap<Value, number>();
     private readonly factKeys = new WeakMap<ResourceFact, string>();
     private readonly factHashes = new WeakMap<ResourceFact, number>();
-    private readonly maxCallDepth = analysisDefaults.obligations.maxCallDepth;
+    private readonly maxCallDepth: number;
+    private readonly acquisitionContextDepth: number | undefined;
 
     constructor(
         private readonly entryPoint: Stmt,
@@ -70,6 +73,14 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         private readonly callbackTargets: (stmt: Stmt, index: number) => ReadonlySet<ArkMethod> = () => new Set(),
     ) {
         super();
+        const depthOverride = rules.every(rule => rule.scope === 'resource')
+            ? process.env.ARKLIFEGUARD_RESOURCE_CONTEXT_DEPTH
+            : undefined;
+        if (depthOverride !== undefined && !/^[1-4]$/.test(depthOverride)) {
+            throw new Error('ARKLIFEGUARD_RESOURCE_CONTEXT_DEPTH must be an integer from 1 to 4');
+        }
+        this.acquisitionContextDepth = depthOverride === undefined ? undefined : Number(depthOverride);
+        this.maxCallDepth = this.acquisitionContextDepth ?? analysisDefaults.obligations.maxCallDepth;
         const ids = new Set<string>();
         for (const rule of rules) {
             if (!rule.id || ids.has(rule.id) || rule.allocators.length === 0 ||
@@ -211,7 +222,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
             }
             // A callee-owned resource keeps its obligation on failure, with the
             // same acquisition identity as that call's successful factory return.
-            return new Set([fact.atAcquisitionReturn(callStmt)]);
+            return new Set([fact.atAcquisitionReturn(callStmt, this.acquisitionContextDepth)]);
         } };
     }
 
@@ -254,7 +265,7 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
                     hasResourceHandle(handles, result) && exitStmt instanceof ArkReturnStmt &&
                     exitStmt.getCfg()?.getDeclaringMethod().containsModifier(ModifierType.ASYNC);
                 return new Set([fact.derive({ handles, state: wrapped ? 'pending' : fact.state })
-                    .atAcquisitionReturn(callStmt)]);
+                    .atAcquisitionReturn(callStmt, this.acquisitionContextDepth)]);
             },
         };
     }
@@ -321,9 +332,21 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         return `${fact.ruleId}/${fact.state}/depth=${fact.frames.length}/handles=${fact.handles.length}/origin=${origin}/fields=${fields.join(',')}`;
     }
 
+    override getExceptionalSummaryNode(node: Stmt, fact: ResourceFact): Stmt {
+        // Handler transfer uses the fact and its caller frames. Reports only
+        // check the exceptional node for still-live allocations.
+        return (fact.state === 'unknown' || fact.state === 'released') && !fact.registration
+            ? fact.allocationSite ?? node
+            : node;
+    }
+
     createZeroValue(): ResourceFact { return this.zero; }
 
-    protected shouldEnterCallee(_stmt: Stmt, _method: ArkMethod, _fact: ResourceFact): boolean { return true; }
+    protected shouldEnterCallee(_stmt: Stmt, _method: ArkMethod, fact: ResourceFact): boolean {
+        // The caller's bypass already preserves completed obligations. Only
+        // releases that happen inside a callee need to propagate back from it.
+        return fact.state !== 'released' && fact.state !== 'escaped';
+    }
 
     getPropagationStatistics(): Readonly<{ entered: number; skipped: number; emptyHandleEntries: number }> | undefined {
         return undefined;
@@ -349,18 +372,32 @@ export class ResourceProblem extends DataflowProblem<ResourceFact> {
         if (cached !== undefined) return cached;
         const key = [fact.ruleId, this.objectIds.get(fact.allocationSite!),
             fact.acquisitionContext.map(site => this.objectIds.get(site)).join(','), fact.state, fact.sharedPending,
-            fact.handles.map(resourceValueKey).sort().join(','), fact.event ?? '',
+            this.handleSetKey(fact.handles), fact.event ?? '',
             fact.failureSite ? this.objectIds.get(fact.failureSite) : 0,
-            // Unknown ownership sites are evidence, not distinct registration
-            // states. Retain one real witness on the representative fact.
-            fact.eventSite && !(fact.registration && fact.event === 'unknown-ownership')
+            // Keep one witness for equivalent unknown states. A release still
+            // needs its own site for matching and asynchronous scheduling.
+            fact.eventSite && !(fact.state === 'unknown' && fact.event === 'unknown-ownership')
                 ? this.objectIds.get(fact.eventSite) : 0,
             JSON.stringify(fact.registration ?? null),
             fact.owner ?? '', fact.boundary ? this.objectIds.get(fact.boundary) : 0,
-            ...fact.frames.map(frame => `${this.objectIds.get(frame.callSite)}:${frame.callerHandles
-                .map(resourceValueKey).sort().join(',')}`)].join('|');
+            ...fact.frames.map(frame => `${this.objectIds.get(frame.callSite)}:${this.handleSetKey(frame.callerHandles)}`)].join('|');
         this.factKeys.set(fact, key);
         return key;
+    }
+
+    private handleSetKey(handles: readonly Value[]): string {
+        return handles.map(handle => {
+            const cached = this.valueIds.get(handle);
+            if (cached !== undefined) return cached;
+            const key = resourceValueKey(handle);
+            let id = this.handleIds.get(key);
+            if (id === undefined) {
+                id = this.handleIds.size + 1;
+                this.handleIds.set(key, id);
+            }
+            this.valueIds.set(handle, id);
+            return id;
+        }).sort((left, right) => left - right).join(',');
     }
 
     private allocationEntries(stmt: Stmt): readonly { rule: ResourceRule; api: ResourceApi }[] {

@@ -19,6 +19,7 @@ export const APPLICATION_IGNORE_FILE_NAMES = [
     'third_party',
     'vendor',
     'build-tools',
+    'scripts',
     'hvigorfile.ts',
     'hvigorfile.js',
     'hvigor-wrapper.js',

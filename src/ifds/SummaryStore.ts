@@ -17,7 +17,7 @@ interface CallSummaryEntry<D> {
 }
 
 class SemanticPointMap<D, V> {
-  private readonly index = new Map<Stmt, Map<number, PointEntry<D, V>[]>>();
+  private readonly index = new Map<Stmt, Map<number, PointEntry<D, V> | PointEntry<D, V>[]>>();
 
   constructor(private readonly semantics: FactSemantics<D>) {}
 
@@ -25,7 +25,7 @@ class SemanticPointMap<D, V> {
     const bucket = this.index
       .get(point.node)
       ?.get(this.semantics.factHash(point.fact));
-    return bucket?.find((entry) => this.pointsEqual(entry.point, point))?.value;
+    return this.find(bucket, point)?.value;
   }
 
   getOrCreate(point: PathEdgePoint<D>, create: () => V): V {
@@ -35,25 +35,27 @@ class SemanticPointMap<D, V> {
       this.index.set(point.node, byFactHash);
     }
     const hash = this.semantics.factHash(point.fact);
-    let bucket = byFactHash.get(hash);
-    const existing = bucket?.find((entry) =>
-      this.pointsEqual(entry.point, point),
-    );
+    const bucket = byFactHash.get(hash);
+    const existing = this.find(bucket, point);
     if (existing) return existing.value;
 
     const value = create();
     const entry = { point, value };
-    if (bucket) {
-      bucket.push(entry);
-    } else {
-      bucket = [entry];
-      byFactHash.set(hash, bucket);
-    }
+    if (Array.isArray(bucket)) bucket.push(entry);
+    else byFactHash.set(hash, bucket ? [bucket, entry] : entry);
     return value;
   }
 
   clear(): void {
     this.index.clear();
+  }
+
+  private find(
+    bucket: PointEntry<D, V> | PointEntry<D, V>[] | undefined,
+    point: PathEdgePoint<D>,
+  ): PointEntry<D, V> | undefined {
+    if (Array.isArray(bucket)) return bucket.find(entry => this.pointsEqual(entry.point, point));
+    return bucket && this.pointsEqual(bucket.point, point) ? bucket : undefined;
   }
 
   private pointsEqual(

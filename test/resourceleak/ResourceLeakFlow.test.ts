@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ArkMethod, Scene } from '../../src/adapter/arkanalyzer';
 import { ResourceRunner } from '../../src/analysis/resourceleak';
-import { resourceValueKey } from '../../src/analysis/resourceleak/ResourceFact';
+import { ResourceFact, resourceValueKey } from '../../src/analysis/resourceleak/ResourceFact';
+import { ResourceProblem } from '../../src/analysis/resourceleak/ResourceProblem';
 import type { ResourceRule } from '../../src/analysis/resourceleak';
 import { createLifecycleModelCreator } from '../../src/lifecycle';
 import { buildResourceScene } from '../helpers/buildScene';
@@ -72,6 +73,19 @@ describe('new resource-leak IFDS flow', () => {
         });
         expect(result.diagnostics[0].allocation.line).toBeGreaterThan(0);
         expect(result.diagnostics[0].boundary.line).toBeGreaterThan(0);
+    });
+
+    it('merges unknown ownership witnesses while preserving release sites', () => {
+        const entry = method('leak');
+        const [allocation, firstSite, secondSite] = entry.getCfg()!.getStmts();
+        const problem = new ResourceProblem(allocation, entry, rules);
+        const first = ResourceFact.allocate(rules[0].id, allocation)
+            .derive({ eventSite: firstSite });
+        const second = first.derive({ eventSite: secondSite });
+        expect(problem.factEqual(first, second)).toBe(true);
+        expect(problem.factHash(first)).toBe(problem.factHash(second));
+        expect(problem.factEqual(first.derive({ state: 'released' }),
+            second.derive({ state: 'released' }))).toBe(false);
     });
 
     it('releases an alias and a value passed through a direct call', () => {
