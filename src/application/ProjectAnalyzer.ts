@@ -23,7 +23,7 @@ import {
 } from '../analysis/nullness/NullnessAnalysisRunner';
 import { ResourceRunner } from '../analysis/resourceleak';
 import type { ResourceAnalysisResult, ResourceRule } from '../analysis/resourceleak';
-import { ListenerRunner, type ListenerRule } from '../analysis/resourceleak';
+import { ListenerRunner, type ListenerRule } from '../analysis/listener';
 
 export interface ProjectAnalysisOptions {
     sdkRoot?: string;

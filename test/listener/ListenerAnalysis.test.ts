@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Scene } from '../../src/adapter/arkanalyzer';
-import { ListenerRunner, resolveListenerRules, ResourceRunner } from '../../src/analysis/resourceleak';
+import { ListenerRunner, resolveListenerRules } from '../../src/analysis/listener';
+import { ResourceRunner } from '../../src/analysis/resourceleak';
 import { buildResourceScene, fixturePath } from '../helpers/buildScene';
 import { ResourceFact } from '../../src/analysis/resourceleak/ResourceFact';
 import { ResourceProblem } from '../../src/analysis/resourceleak/ResourceProblem';
-import { ListenerCleanupSummary } from '../../src/analysis/resourceleak/ListenerCleanupSummary';
-import { listenerContracts } from '../../src/analysis/resourceleak/ListenerProblem';
-import { ListenerIdentity } from '../../src/analysis/resourceleak/ListenerIdentity';
+import { ListenerCleanupSummary } from '../../src/analysis/listener/ListenerCleanupSummary';
+import { listenerContracts } from '../../src/analysis/listener/ListenerProblem';
+import { ListenerIdentity } from '../../src/analysis/listener/ListenerIdentity';
 import { InterproceduralCFG } from '../../src/ifds/icfg/InterproceduralCFG';
 
 describe('listener registration cleanup obligations without capture analysis', () => {

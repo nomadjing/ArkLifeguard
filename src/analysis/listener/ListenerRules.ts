@@ -1,9 +1,9 @@
-import { ModelUtils, type MethodSignature, type Scene } from '../../../adapter/arkanalyzer';
+import { ModelUtils, type MethodSignature, type Scene } from '../../adapter/arkanalyzer';
 import {
     loadListenerRuleDefinitions,
     matchesSdkDeclarationFile,
     type ListenerRuleDefinition,
-} from './RuleConfigLoader';
+} from '../resourceleak/rules/RuleConfigLoader';
 
 export interface ListenerRule {
     readonly id: string;

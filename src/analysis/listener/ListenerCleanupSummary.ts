@@ -23,10 +23,10 @@ import {
     isInequalityOperator,
     reverseRelationalOperator,
 } from '../../utils/arkIR';
-import { listenerHandleKey, resourceValueKey, type RegistrationIdentity } from './ResourceFact';
+import { listenerHandleKey, resourceValueKey, type RegistrationIdentity } from '../resourceleak/ResourceFact';
 import { ListenerIdentity } from './ListenerIdentity';
-import type { ReleaseOwner } from './OwnerBoundaryProblem';
-import type { ResourceRule } from './rules/ResourceRules';
+import type { ReleaseOwner } from '../resourceleak/OwnerBoundaryProblem';
+import type { ResourceRule } from '../resourceleak/rules/ResourceRules';
 
 function tokenKey(value: Value | undefined): string | undefined {
     return value ? listenerHandleKey(value) : undefined;

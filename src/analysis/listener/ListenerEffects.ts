@@ -1,5 +1,5 @@
 import { ArkAssignStmt, ArkInstanceFieldRef, ArkStaticFieldRef, Local, type ArkMethod, type Scene, type Value } from '../../adapter/arkanalyzer';
-import type { ListenerRule } from './rules/ListenerRules';
+import type { ListenerRule } from './ListenerRules';
 
 interface Effects { unknown: boolean; cancel: Set<string>; calls: Set<string>; fields: Set<string> }
 

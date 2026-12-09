@@ -36,12 +36,5 @@ export type {
     ResourceRuleCoverage,
 } from './ResourceResult';
 
-export { ListenerRunner } from './ListenerRunner';
-export {
-    resolveListenerRules,
-    DEFAULT_LISTENER_DEFINITIONS,
-} from './rules/ListenerRules';
-export type {
-    ListenerRule,
-    ListenerRuleResolution,
-} from './rules/ListenerRules';
+// Compatibility for callers of the original analysis barrel.
+export * from '../listener';

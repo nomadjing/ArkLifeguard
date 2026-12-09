@@ -6,7 +6,7 @@ import {
 } from '../../adapter/arkanalyzer';
 import { isParameterOrThisRef } from '../../utils/arkIR';
 import { ObjectIdMap } from '../../utils/identity';
-import { resourceValueKey } from './ResourceFact';
+import { resourceValueKey } from '../resourceleak/ResourceFact';
 
 /** Small, query-local identity resolution for registration arguments. No capture or heap graph.
  * Multiple reaching definitions/callers remain unknown instead of selecting one arbitrarily.

@@ -1,13 +1,13 @@
 import { ArkInstanceFieldRef, type ArkMethod, type Scene, type Stmt } from '../../adapter/arkanalyzer';
 import type { InterproceduralCFG } from '../../ifds/icfg/InterproceduralCFG';
-import { ResourceRunner, type DiagnosticReleaseMatcher } from './ResourceRunner';
+import { ResourceRunner, type DiagnosticReleaseMatcher } from '../resourceleak/ResourceRunner';
 import { ListenerProblem, listenerContracts } from './ListenerProblem';
 import { ListenerCleanupSummary } from './ListenerCleanupSummary';
-import { resolveListenerRules, type ListenerRule } from './rules/ListenerRules';
-import { loadListenerRuleDefinitions } from './rules/RuleConfigLoader';
-import type { ResourceRule } from './rules/ResourceRules';
-import type { ReleaseOwner } from './OwnerBoundaryProblem';
-import { resourceValueKey, type ResourceFact } from './ResourceFact';
+import { resolveListenerRules, type ListenerRule } from './ListenerRules';
+import { loadListenerRuleDefinitions } from '../resourceleak/rules/RuleConfigLoader';
+import type { ResourceRule } from '../resourceleak/rules/ResourceRules';
+import type { ReleaseOwner } from '../resourceleak/OwnerBoundaryProblem';
+import { resourceValueKey, type ResourceFact } from '../resourceleak/ResourceFact';
 
 function listenerHandleIdentity(value: ResourceFact['handles'][number]): string {
     if (value instanceof ArkInstanceFieldRef && value.getBase().getName() === 'this') {

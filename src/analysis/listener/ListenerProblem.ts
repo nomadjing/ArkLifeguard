@@ -4,12 +4,12 @@ import {
 } from '../../adapter/arkanalyzer';
 import type { FlowFunction } from '../../ifds/DataflowProblem';
 import { isDirectCallee } from '../../utils/arkIR';
-import { ResourceProblem } from './ResourceProblem';
-import { ResourceFact, listenerHandleKey } from './ResourceFact';
+import { ResourceProblem } from '../resourceleak/ResourceProblem';
+import { ResourceFact, listenerHandleKey } from '../resourceleak/ResourceFact';
 import { ListenerIdentity } from './ListenerIdentity';
 import { ListenerEffects } from './ListenerEffects';
-import type { ListenerRule } from './rules/ListenerRules';
-import type { ResourceRule } from './rules/ResourceRules';
+import type { ListenerRule } from './ListenerRules';
+import type { ResourceRule } from '../resourceleak/rules/ResourceRules';
 
 export function listenerContracts(rules: readonly ListenerRule[]): ResourceRule[] {
     return rules.map(rule => ({ id: rule.id, scope: 'listener',
