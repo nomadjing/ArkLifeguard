@@ -57,34 +57,6 @@
       }
     },
     {
-      "name": "ccplayer",
-      "path": "projects/ccplayer",
-      "repo": "https://github.com/seagazer/ccplayer.git",
-      "revision": "main",
-      "resolvedCommit": "92a09a15668548588a6198d2dbb559ab3081f4e7",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.2(14)",
-      "targetSdkVersion": "6.1.0(23)",
-      "size": {
-        "lines": 7452,
-        "nonBlankLines": 6778
-      }
-    },
-    {
-      "name": "cloud-foundation-kit_-codelab_-arkts",
-      "path": "projects/cloud-foundation-kit_-codelab_-arkts",
-      "repo": "https://gitcode.com/HarmonyOS_Codelabs/cloud-foundation-kit_-codelab_-arkts.git",
-      "revision": "master",
-      "resolvedCommit": "e303aefba7d9c83b26b266d40be2c580e81627f8",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.5(17)",
-      "targetSdkVersion": "6.1.0(23)",
-      "size": {
-        "lines": 1043,
-        "nonBlankLines": 959
-      }
-    },
-    {
       "name": "CloudMusic-HarmonyOSNex",
       "path": "projects/CloudMusic-HarmonyOSNex",
       "repo": "https://gitcode.com/openharmony-bench/CloudMusic-HarmonyOSNex.git",
@@ -96,20 +68,6 @@
       "size": {
         "lines": 15483,
         "nonBlankLines": 14401
-      }
-    },
-    {
-      "name": "ColdStartPerformanceIssue",
-      "path": "projects/ColdStartPerformanceIssue",
-      "repo": "https://gitcode.com/HarmonyOS_Codelabs/ColdStartPerformanceIssue.git",
-      "revision": "master",
-      "resolvedCommit": "af37f55660eb7991b62075a75af30d9b0b1a09bb",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": null,
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 4211,
-        "nonBlankLines": 3920
       }
     },
     {
@@ -138,20 +96,6 @@
       "size": {
         "lines": 392,
         "nonBlankLines": 353
-      }
-    },
-    {
-      "name": "echo",
-      "path": "projects/echo",
-      "repo": "https://github.com/liriliri/echo.git",
-      "revision": "master",
-      "resolvedCommit": "2b1439ff9c97f7ae5e51b26fadac2ff7bfd7512b",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": null,
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 2795,
-        "nonBlankLines": 2565
       }
     },
     {
@@ -253,48 +197,6 @@
       }
     },
     {
-      "name": "harmony-utils",
-      "path": "projects/harmony-utils",
-      "repo": "https://github.com/787107497/harmony-utils.git",
-      "revision": "master",
-      "resolvedCommit": "f8da888faaa30e9ebcd95b85f16184d86a1f02cd",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 45095,
-        "nonBlankLines": 40713
-      }
-    },
-    {
-      "name": "HarmonyAtomicService",
-      "path": "projects/HarmonyAtomicService",
-      "repo": "https://github.com/liyufengrex/HarmonyAtomicService.git",
-      "revision": "main",
-      "resolvedCommit": "27d237fb097a7f92e7bead55c16abc65a0e42f88",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 3135,
-        "nonBlankLines": 2837
-      }
-    },
-    {
-      "name": "HarmonyKit",
-      "path": "projects/HarmonyKit",
-      "repo": "https://github.com/Joker-x-dev/HarmonyKit.git",
-      "revision": "main",
-      "resolvedCommit": "f97197ce157df7f303244fba42e34918306dfb08",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "6.0.1(21)",
-      "targetSdkVersion": "6.0.1(21)",
-      "size": {
-        "lines": 13989,
-        "nonBlankLines": 13031
-      }
-    },
-    {
       "name": "HarmonyOS-mall",
       "path": "projects/HarmonyOS-mall",
       "repo": "https://github.com/jiuxuanzhi/HarmonyOS-mall.git",
@@ -306,48 +208,6 @@
       "size": {
         "lines": 4152,
         "nonBlankLines": 3722
-      }
-    },
-    {
-      "name": "HarmonyOS",
-      "path": "projects/HarmonyOS",
-      "repo": "https://github.com/shuhongfan/HarmonyOS.git",
-      "revision": "master",
-      "resolvedCommit": "b2c129923352b69e88f12a0c238254de7cd573e0",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": null,
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 5905,
-        "nonBlankLines": 5340
-      }
-    },
-    {
-      "name": "HarmonyOsRefresh",
-      "path": "projects/HarmonyOsRefresh",
-      "repo": "https://github.com/AbnerMing888/HarmonyOsRefresh.git",
-      "revision": "master",
-      "resolvedCommit": "f07bc89a02d45a9208172435eac3177c0dc00b77",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 22014,
-        "nonBlankLines": 20364
-      }
-    },
-    {
-      "name": "HarmonyUtilCode",
-      "path": "projects/HarmonyUtilCode",
-      "repo": "https://github.com/ByteRax/HarmonyUtilCode.git",
-      "revision": "master",
-      "resolvedCommit": "9751d1af45ed7c847e636f760f9c38168f1e479a",
-      "compileSdkVersion": "5.0.0(12)",
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 8415,
-        "nonBlankLines": 7679
       }
     },
     {
@@ -435,20 +295,6 @@
       }
     },
     {
-      "name": "mcCharts",
-      "path": "projects/mcCharts",
-      "repo": "https://github.com/Yuan-Mr/mcCharts.git",
-      "revision": "dev",
-      "resolvedCommit": "8dcf1e4d6d7c6e5e603c64435befc7fdad978df8",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "4.1.0(11)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 6243,
-        "nonBlankLines": 5944
-      }
-    },
-    {
       "name": "MiShop_HarmonyOS",
       "path": "projects/MiShop_HarmonyOS",
       "repo": "https://github.com/Huarrrr/MiShop_HarmonyOS.git",
@@ -533,76 +379,6 @@
       }
     },
     {
-      "name": "PageSlipPerformanceIssue",
-      "path": "projects/PageSlipPerformanceIssue",
-      "repo": "https://gitcode.com/HarmonyOS_Codelabs/PageSlipPerformanceIssue.git",
-      "revision": "master",
-      "resolvedCommit": "36c5d6287b73d2392306afdc2ad391964e863f52",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": null,
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 4084,
-        "nonBlankLines": 3787
-      }
-    },
-    {
-      "name": "rdbStore",
-      "path": "projects/rdbStore",
-      "repo": "https://gitcode.com/gh_mirrors/rd/rdbStore.git",
-      "revision": "main",
-      "resolvedCommit": "11e6ab91862f10482d9ca0acf57c07f48d0cef76",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.1(13)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 6024,
-        "nonBlankLines": 5258
-      }
-    },
-    {
-      "name": "ringtone-kit_-sample-code_-demo",
-      "path": "projects/ringtone-kit_-sample-code_-demo",
-      "repo": "https://gitcode.com/HarmonyOS_Samples/ringtone-kit_-sample-code_-demo.git",
-      "revision": "master",
-      "resolvedCommit": "61b47980efba070194798ba9cee65dfa53d1fd67",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 140,
-        "nonBlankLines": 126
-      }
-    },
-    {
-      "name": "TransitionPerformanceIssue",
-      "path": "projects/TransitionPerformanceIssue",
-      "repo": "https://gitcode.com/HarmonyOS_Codelabs/TransitionPerformanceIssue.git",
-      "revision": "master",
-      "resolvedCommit": "9b4dd39041982ee9e5a77a65912996a495d36ef2",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": null,
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 2506,
-        "nonBlankLines": 2280
-      }
-    },
-    {
-      "name": "uidesign_kit_codelab_hdsnavigation_arkts",
-      "path": "projects/uidesign_kit_codelab_hdsnavigation_arkts",
-      "repo": "https://gitcode.com/HarmonyOS_Codelabs/uidesign_kit_codelab_hdsnavigation_arkts.git",
-      "revision": "master",
-      "resolvedCommit": "e6f961492aa8a636ff3d624f8b973c7d05ab28e3",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.1.0(18)",
-      "targetSdkVersion": "6.1.0(23)",
-      "size": {
-        "lines": 492,
-        "nonBlankLines": 463
-      }
-    },
-    {
       "name": "Wechat_HarmonyOS",
       "path": "projects/Wechat_HarmonyOS",
       "repo": "https://github.com/ausboyue/Wechat_HarmonyOS.git",
@@ -628,20 +404,6 @@
       "size": {
         "lines": 2662,
         "nonBlankLines": 2435
-      }
-    },
-    {
-      "name": "hll-wp-therouter-harmony",
-      "path": "projects/hll-wp-therouter-harmony",
-      "repo": "https://github.com/HuolalaTech/hll-wp-therouter-harmony.git",
-      "revision": "dev",
-      "resolvedCommit": "d90329c6ffc8ccdf37f424336ba89dcb48c3134a",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": null,
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 5768,
-        "nonBlankLines": 5243
       }
     },
     {
@@ -743,20 +505,6 @@
       }
     },
     {
-      "name": "lv-markdown-in",
-      "path": "projects/lv-markdown-in",
-      "repo": "https://gitee.com/luvi/lv-markdown-in.git",
-      "revision": "master",
-      "resolvedCommit": "2adcf6990b97bc4f83d22eff4333e65dd8dc5fb1",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": "5.0.5(17)",
-      "size": {
-        "lines": 20254,
-        "nonBlankLines": 18440
-      }
-    },
-    {
       "name": "HarmonyOSMusicPlayer",
       "path": "projects/HarmonyOSMusicPlayer",
       "repo": "https://gitee.com/bilibiliales/HarmonyOSMusicPlayer.git",
@@ -824,20 +572,6 @@
       "size": {
         "lines": 6390,
         "nonBlankLines": 5872
-      }
-    },
-    {
-      "name": "ohos_smart_dialog",
-      "path": "projects/ohos_smart_dialog",
-      "repo": "git@github.com:xdd666t/ohos_smart_dialog.git",
-      "revision": "main",
-      "resolvedCommit": "7935936d52cb4e1b502a07ef69a3e488c884c59e",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": "6.0.0(20)",
-      "size": {
-        "lines": 3534,
-        "nonBlankLines": 3160
       }
     },
     {
