@@ -14,17 +14,13 @@ export type {
 } from './rules/ResourceRules';
 export {
     DEFAULT_RESOURCE_RULES_CONFIG_PATH,
-    DEFAULT_LISTENER_RULES_CONFIG_PATH,
     loadResourceRuleDefinitions,
     parseResourceRuleDefinitions,
-    loadListenerRuleDefinitions,
-    parseListenerRuleDefinitions,
 } from './rules/RuleConfigLoader';
 export type {
     ResourceRuleDefinition,
     ResourceSelectorDefinition,
     ResourceReleasePredicateDefinition,
-    ListenerRuleDefinition,
 } from './rules/RuleConfigLoader';
 export type { ResourceState, ResourceEvent } from './ResourceFact';
 export type {
@@ -35,6 +31,3 @@ export type {
     ResourceLocation,
     ResourceRuleCoverage,
 } from './ResourceResult';
-
-// Compatibility for callers of the original analysis barrel.
-export * from '../listener';
