@@ -4,7 +4,7 @@
       "name": "account_app_harmonyos",
       "path": "projects/account_app_harmonyos",
       "repo": "https://github.com/banggx/account_app_harmonyos.git",
-      "revision": "master",
+      "revision": "b27fde235566e8d1ba312c6527eb76c23413747e",
       "resolvedCommit": "b27fde235566e8d1ba312c6527eb76c23413747e",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -18,7 +18,7 @@
       "name": "Accouting_ArkTS",
       "path": "projects/Accouting_ArkTS",
       "repo": "https://github.com/YShelter/Accouting_ArkTS.git",
-      "revision": "master",
+      "revision": "8c663c85f2c11738d4eabf269c23dc1ec84eb013",
       "resolvedCommit": "8c663c85f2c11738d4eabf269c23dc1ec84eb013",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -32,7 +32,7 @@
       "name": "Aigis",
       "path": "projects/Aigis",
       "repo": "https://github.com/iamhyc/Aigis.git",
-      "revision": "master",
+      "revision": "585de9128882d868484438d32832ca9b9b50442d",
       "resolvedCommit": "585de9128882d868484438d32832ca9b9b50442d",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.0(12)",
@@ -46,7 +46,7 @@
       "name": "browser",
       "path": "projects/browser",
       "repo": "https://github.com/langwudong/browser.git",
-      "revision": "master",
+      "revision": "f44fff759c50c162739c1585149018e6f0277471",
       "resolvedCommit": "f44fff759c50c162739c1585149018e6f0277471",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.1.0(18)",
@@ -60,7 +60,7 @@
       "name": "CloudMusic-HarmonyOSNex",
       "path": "projects/CloudMusic-HarmonyOSNex",
       "repo": "https://gitcode.com/openharmony-bench/CloudMusic-HarmonyOSNex.git",
-      "revision": "master",
+      "revision": "724702c9eb5ae0695651eb995829c0b0c7834e0a",
       "resolvedCommit": "724702c9eb5ae0695651eb995829c0b0c7834e0a",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.4(16)",
@@ -74,7 +74,7 @@
       "name": "CoolMallArkTS",
       "path": "projects/CoolMallArkTS",
       "repo": "https://gitcode.com/openharmony-bench/CoolMallArkTS.git",
-      "revision": "main",
+      "revision": "17b6899086a57a4d48448842a14f9e325e3e35a3",
       "resolvedCommit": "17b6899086a57a4d48448842a14f9e325e3e35a3",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "6.0.1(21)",
@@ -88,7 +88,7 @@
       "name": "DistributedMail",
       "path": "projects/DistributedMail",
       "repo": "https://gitcode.com/HarmonyOS_Codelabs/DistributedMail.git",
-      "revision": "master",
+      "revision": "75c9820357055c380c35152fb56ef9cb39a9e8fd",
       "resolvedCommit": "75c9820357055c380c35152fb56ef9cb39a9e8fd",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.5(17)",
@@ -102,7 +102,7 @@
       "name": "AnimeZ",
       "path": "projects/AnimeZ",
       "repo": "https://github.com/Z-P-J/AnimeZ.git",
-      "revision": "main",
+      "revision": "dbeeea6d96c08bce4a88a4f45d3384d829738fa1",
       "resolvedCommit": "dbeeea6d96c08bce4a88a4f45d3384d829738fa1",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -116,7 +116,7 @@
       "name": "ElderMate",
       "path": "projects/ElderMate",
       "repo": "https://github.com/iuroc/ElderMate.git",
-      "revision": "main",
+      "revision": "da4b4d1f946feb93ec38017e5b323ea84a1964b2",
       "resolvedCommit": "da4b4d1f946feb93ec38017e5b323ea84a1964b2",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.1(13)",
@@ -127,24 +127,10 @@
       }
     },
     {
-      "name": "ExploreHarmonyNext",
-      "path": "projects/ExploreHarmonyNext",
-      "repo": "https://github.com/JasonYinH/ExploreHarmonyNext.git",
-      "revision": "master",
-      "resolvedCommit": "d1601c8eb95b72d12938c111c6ddcbd343ccd839",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.0(12)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 2368,
-        "nonBlankLines": 2135
-      }
-    },
-    {
       "name": "FinVideo",
       "path": "projects/FinVideo",
       "repo": "https://github.com/OHPG/FinVideo.git",
-      "revision": "master",
+      "revision": "669916b3581c7d92514f7639232565cd5ac3f775",
       "resolvedCommit": "669916b3581c7d92514f7639232565cd5ac3f775",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.3(15)",
@@ -158,7 +144,7 @@
       "name": "Gramony",
       "path": "projects/Gramony",
       "repo": "https://github.com/Gramony/Gramony.git",
-      "revision": "dev",
+      "revision": "0a1ee4b026b6736671f0030ba9859aceaa962298",
       "resolvedCommit": "0a1ee4b026b6736671f0030ba9859aceaa962298",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.1.0(18)",
@@ -172,7 +158,7 @@
       "name": "Harflix",
       "path": "projects/Harflix",
       "repo": "https://github.com/Actrlq/Harflix.git",
-      "revision": "master",
+      "revision": "10a7f6dde740c938307a73dd6363b5ca6a2b825f",
       "resolvedCommit": "10a7f6dde740c938307a73dd6363b5ca6a2b825f",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.5(17)",
@@ -186,7 +172,7 @@
       "name": "HarmoneyOpenEye",
       "path": "projects/HarmoneyOpenEye",
       "repo": "https://github.com/WinWang/HarmoneyOpenEye.git",
-      "revision": "master",
+      "revision": "57f0542795336009aa0d46fd9fa5b07facc2ae87",
       "resolvedCommit": "57f0542795336009aa0d46fd9fa5b07facc2ae87",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -200,7 +186,7 @@
       "name": "HarmonyOS-mall",
       "path": "projects/HarmonyOS-mall",
       "repo": "https://github.com/jiuxuanzhi/HarmonyOS-mall.git",
-      "revision": "main",
+      "revision": "7e49c993066676da90ff6968bc91a83669a523f7",
       "resolvedCommit": "7e49c993066676da90ff6968bc91a83669a523f7",
       "compileSdkVersion": null,
       "compatibleSdkVersion": null,
@@ -214,7 +200,7 @@
       "name": "Homogram",
       "path": "projects/Homogram",
       "repo": "https://github.com/HomoArk/Homogram.git",
-      "revision": "dev",
+      "revision": "fb9aaaa7209164c96a7ef70dc312515e9cd40774",
       "resolvedCommit": "fb9aaaa7209164c96a7ef70dc312515e9cd40774",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.1.0(18)",
@@ -228,7 +214,7 @@
       "name": "interview-handbook-project-next",
       "path": "projects/interview-handbook-project-next",
       "repo": "https://github.com/lpm8224/interview-handbook-project-next.git",
-      "revision": "main",
+      "revision": "24b3143aea56b636f6c006d613c19974083cce32",
       "resolvedCommit": "24b3143aea56b636f6c006d613c19974083cce32",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.0(12)",
@@ -242,7 +228,7 @@
       "name": "JellyFin_HarmonyOS",
       "path": "projects/JellyFin_HarmonyOS",
       "repo": "https://github.com/chashaochang/JellyFin_HarmonyOS.git",
-      "revision": "main",
+      "revision": "d49c9e850ab55836f46e57af333eb98e71eec119",
       "resolvedCommit": "d49c9e850ab55836f46e57af333eb98e71eec119",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.5(17)",
@@ -256,7 +242,7 @@
       "name": "jingmo-for-HarmonyOS",
       "path": "projects/jingmo-for-HarmonyOS",
       "repo": "https://github.com/hefengbao/jingmo-for-HarmonyOS.git",
-      "revision": "main",
+      "revision": "a208f3fdc95c0914749072e811301b9dfd6678d6",
       "resolvedCommit": "a208f3fdc95c0914749072e811301b9dfd6678d6",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.1.1(19)",
@@ -270,7 +256,7 @@
       "name": "KeePassHO",
       "path": "projects/KeePassHO",
       "repo": "https://github.com/aimilin6688/KeePassHO.git",
-      "revision": "main",
+      "revision": "f4e80a3116d77492f54a382a87e66c3747f018de",
       "resolvedCommit": "f4e80a3116d77492f54a382a87e66c3747f018de",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "6.0.0(20)",
@@ -284,7 +270,7 @@
       "name": "LinysBrowser_NEXT",
       "path": "projects/LinysBrowser_NEXT",
       "repo": "https://github.com/awaLiny2333/LinysBrowser_NEXT.git",
-      "revision": "master",
+      "revision": "b322dabecb97dae725eba3e8954b083c443c9ace",
       "resolvedCommit": "b322dabecb97dae725eba3e8954b083c443c9ace",
       "compileSdkVersion": 23,
       "compatibleSdkVersion": "6.1.0(23)",
@@ -298,7 +284,7 @@
       "name": "MiShop_HarmonyOS",
       "path": "projects/MiShop_HarmonyOS",
       "repo": "https://github.com/Huarrrr/MiShop_HarmonyOS.git",
-      "revision": "main",
+      "revision": "a94d941f50550522c8324416afe4551ed4a2df93",
       "resolvedCommit": "a94d941f50550522c8324416afe4551ed4a2df93",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -312,7 +298,7 @@
       "name": "MultiVideoApplication",
       "path": "projects/MultiVideoApplication",
       "repo": "https://github.com/anchicken/MultiVideoApplication.git",
-      "revision": "main",
+      "revision": "05d4952baa17611070370c24a4a039a09cd92121",
       "resolvedCommit": "05d4952baa17611070370c24a4a039a09cd92121",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.0(12)",
@@ -326,7 +312,7 @@
       "name": "MusicHome",
       "path": "projects/MusicHome",
       "repo": "https://gitcode.com/HarmonyOS_Samples/MusicHome.git",
-      "revision": "master",
+      "revision": "7a21f3842fe3741f373fe09ad797b75ae4c486f6",
       "resolvedCommit": "7a21f3842fe3741f373fe09ad797b75ae4c486f6",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "6.0.2(22)",
@@ -337,24 +323,10 @@
       }
     },
     {
-      "name": "ohos_electron_hap",
-      "path": "projects/ohos_electron_hap",
-      "repo": "https://github.com/ohosvscode/ohos_electron_hap.git",
-      "revision": "main",
-      "resolvedCommit": "0da7eb4c57a21e6ca0cffac247fb26977cb42f9d",
-      "compileSdkVersion": null,
-      "compatibleSdkVersion": "5.0.3(15)",
-      "targetSdkVersion": null,
-      "size": {
-        "lines": 18428,
-        "nonBlankLines": 16869
-      }
-    },
-    {
       "name": "open_neteasy_cloud",
       "path": "projects/open_neteasy_cloud",
       "repo": "https://github.com/linwu-hi/open_neteasy_cloud.git",
-      "revision": "main",
+      "revision": "b562a70ffdbee5e192a1c3fb7fc8a4fb27119af4",
       "resolvedCommit": "b562a70ffdbee5e192a1c3fb7fc8a4fb27119af4",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -368,7 +340,7 @@
       "name": "OxHornCampus",
       "path": "projects/OxHornCampus",
       "repo": "https://gitcode.com/HarmonyOS_Codelabs/OxHornCampus.git",
-      "revision": "master",
+      "revision": "4e6e191346424916b118d6fb45736732193e5e67",
       "resolvedCommit": "4e6e191346424916b118d6fb45736732193e5e67",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.5(17)",
@@ -382,7 +354,7 @@
       "name": "Wechat_HarmonyOS",
       "path": "projects/Wechat_HarmonyOS",
       "repo": "https://github.com/ausboyue/Wechat_HarmonyOS.git",
-      "revision": "main",
+      "revision": "38a1671c76d889e79701a601c00f05e9112db6f7",
       "resolvedCommit": "38a1671c76d889e79701a601c00f05e9112db6f7",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.3(15)",
@@ -396,7 +368,7 @@
       "name": "Youtube-Music-ArkTS-Clone",
       "path": "projects/Youtube-Music-ArkTS-Clone",
       "repo": "https://github.com/Charles-Stark/Youtube-Music-ArkTS-Clone.git",
-      "revision": "main",
+      "revision": "f925981b8a5c4483be371bfd672722526b4986cf",
       "resolvedCommit": "f925981b8a5c4483be371bfd672722526b4986cf",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.0(12)",
@@ -410,7 +382,7 @@
       "name": "Rental",
       "path": "projects/Rental",
       "repo": "https://github.com/yongoe1024/Rental.git",
-      "revision": "main",
+      "revision": "8c6eb31b4d04411b1247b762e33b806b1c61e675",
       "resolvedCommit": "8c6eb31b4d04411b1247b762e33b806b1c61e675",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.0(12)",
@@ -424,7 +396,7 @@
       "name": "STUFFS_NEXT",
       "path": "projects/STUFFS_NEXT",
       "repo": "https://github.com/awaLiny2333/STUFFS_NEXT.git",
-      "revision": "master",
+      "revision": "e35b7584aba160d9cae22509c0dae8184b5b5d86",
       "resolvedCommit": "e35b7584aba160d9cae22509c0dae8184b5b5d86",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.0(12)",
@@ -438,7 +410,7 @@
       "name": "Telegram-X-HarmonyNext",
       "path": "projects/Telegram-X-HarmonyNext",
       "repo": "https://github.com/hubery-code/Telegram-X-HarmonyNext.git",
-      "revision": "master",
+      "revision": "23864f7a3b188ce88455528bfaac97c5d7939c78",
       "resolvedCommit": "23864f7a3b188ce88455528bfaac97c5d7939c78",
       "compileSdkVersion": "26.0.0",
       "compatibleSdkVersion": "6.1.1(24)",
@@ -452,7 +424,7 @@
       "name": "Ehviewer_OHOS",
       "path": "projects/Ehviewer_OHOS",
       "repo": "https://github.com/suibianqwe/Ehviewer_OHOS.git",
-      "revision": "main",
+      "revision": "f7b141ca466942871ea3de93cfbf5c446da74499",
       "resolvedCommit": "f7b141ca466942871ea3de93cfbf5c446da74499",
       "compileSdkVersion": "26.0.0",
       "compatibleSdkVersion": "6.0.0(20)",
@@ -466,7 +438,7 @@
       "name": "Hey",
       "path": "projects/Hey",
       "repo": "https://github.com/popsiclelmlm/Hey.git",
-      "revision": "main",
+      "revision": "3371128127712d5b669d6a1c5944705d2d4cf869",
       "resolvedCommit": "3371128127712d5b669d6a1c5944705d2d4cf869",
       "compileSdkVersion": null,
       "compatibleSdkVersion": null,
@@ -480,7 +452,7 @@
       "name": "TunBox",
       "path": "projects/TunBox",
       "repo": "https://github.com/xiaoli8571/TunBox.git",
-      "revision": "main",
+      "revision": "f71f968c6e715fc524b81908f4930e741bbb8439",
       "resolvedCommit": "f71f968c6e715fc524b81908f4930e741bbb8439",
       "compileSdkVersion": null,
       "compatibleSdkVersion": null,
@@ -494,7 +466,7 @@
       "name": "ohos-weather",
       "path": "projects/ohos-weather",
       "repo": "https://gitee.com/ericple/ohos-weather.git",
-      "revision": "beta",
+      "revision": "f197791bce462c5eb1b22945c25f5bcd5fcc9f7c",
       "resolvedCommit": "f197791bce462c5eb1b22945c25f5bcd5fcc9f7c",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "5.0.3(15)",
@@ -508,7 +480,7 @@
       "name": "HarmonyOSMusicPlayer",
       "path": "projects/HarmonyOSMusicPlayer",
       "repo": "https://gitee.com/bilibiliales/HarmonyOSMusicPlayer.git",
-      "revision": "master",
+      "revision": "f94dad791188c10611346479c7e42dd3173b9677",
       "resolvedCommit": "f94dad791188c10611346479c7e42dd3173b9677",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "6.1.1(24)",
@@ -522,7 +494,7 @@
       "name": "wan-harmony",
       "path": "projects/wan-harmony",
       "repo": "git@github.com:wangchenyan/wan-harmony.git",
-      "revision": "master",
+      "revision": "6969b82cc963ba932446715f3610999c2ea3d525",
       "resolvedCommit": "6969b82cc963ba932446715f3610999c2ea3d525",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "6.1.0(23)",
@@ -536,7 +508,7 @@
       "name": "TodayNews_harmony",
       "path": "projects/TodayNews_harmony",
       "repo": "git@github.com:pan372728544/TodayNews_harmony.git",
-      "revision": "main",
+      "revision": "95387a7fb7fd63610019f68608922469c8d22c38",
       "resolvedCommit": "95387a7fb7fd63610019f68608922469c8d22c38",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -550,7 +522,7 @@
       "name": "aira-browser",
       "path": "projects/aira-browser",
       "repo": "git@github.com:mason173/aira-browser.git",
-      "revision": "main",
+      "revision": "c973feced3bf78002b080313d2b3744e0110df23",
       "resolvedCommit": "c973feced3bf78002b080313d2b3744e0110df23",
       "compileSdkVersion": null,
       "compatibleSdkVersion": null,
@@ -564,7 +536,7 @@
       "name": "harmony-netease",
       "path": "projects/harmony-netease",
       "repo": "git@github.com:softfatgay/harmony-netease.git",
-      "revision": "main",
+      "revision": "5f3d226b72ba8579cacfbd229e4eb0054d63abef",
       "resolvedCommit": "5f3d226b72ba8579cacfbd229e4eb0054d63abef",
       "compileSdkVersion": 9,
       "compatibleSdkVersion": 9,
@@ -578,7 +550,7 @@
       "name": "qingye-reader",
       "path": "projects/qingye-reader",
       "repo": "https://github.com/wip3l/qingye-reader.git",
-      "revision": "main",
+      "revision": "7c918cef339285eb68da5177c06e0bf96a5f6b19",
       "resolvedCommit": "7c918cef339285eb68da5177c06e0bf96a5f6b19",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "6.0.0(20)",
@@ -592,7 +564,7 @@
       "name": "lnga_harmony",
       "path": "projects/lnga_harmony",
       "repo": "https://github.com/apap6628114/lnga_harmony.git",
-      "revision": "main",
+      "revision": "8212695bc8b77a7ee84a82582afab7bbfe73b8ed",
       "resolvedCommit": "8212695bc8b77a7ee84a82582afab7bbfe73b8ed",
       "compileSdkVersion": null,
       "compatibleSdkVersion": "26.0.0",
@@ -606,7 +578,7 @@
       "name": "applications_photos",
       "path": "projects/applications_photos",
       "repo": "https://gitcode.com/openharmony/applications_photos.git",
-      "revision": "master",
+      "revision": "282f7c21c72e110451897197b1254d5e3702fb15",
       "resolvedCommit": "282f7c21c72e110451897197b1254d5e3702fb15",
       "compileSdkVersion": "26.1.0",
       "compatibleSdkVersion": 23,
@@ -620,7 +592,7 @@
       "name": "applications_settings",
       "path": "projects/applications_settings",
       "repo": "https://gitcode.com/openharmony/applications_settings.git",
-      "revision": "master",
+      "revision": "4858fce3352f5aebfc851c193a3b569f85f71d3a",
       "resolvedCommit": "4858fce3352f5aebfc851c193a3b569f85f71d3a",
       "compileSdkVersion": "26.1.0",
       "compatibleSdkVersion": 23,
@@ -634,7 +606,7 @@
       "name": "applications_contacts",
       "path": "projects/applications_contacts",
       "repo": "https://gitcode.com/openharmony/applications_contacts.git",
-      "revision": "master",
+      "revision": "c97879e6f3a3cac4db96cb28314d5dfd81a97df3",
       "resolvedCommit": "c97879e6f3a3cac4db96cb28314d5dfd81a97df3",
       "compileSdkVersion": "26.1.0",
       "compatibleSdkVersion": 20,
@@ -648,7 +620,7 @@
       "name": "applications_mms",
       "path": "projects/applications_mms",
       "repo": "https://gitcode.com/openharmony/applications_mms.git",
-      "revision": "master",
+      "revision": "9ddd46ba004a29e531b3932273132a8a04badf86",
       "resolvedCommit": "9ddd46ba004a29e531b3932273132a8a04badf86",
       "compileSdkVersion": "23",
       "compatibleSdkVersion": "20",
@@ -662,7 +634,7 @@
       "name": "applications_filepicker",
       "path": "projects/applications_filepicker",
       "repo": "https://gitcode.com/openharmony/applications_filepicker.git",
-      "revision": "master",
+      "revision": "0bfa7020c97f841e08078ae7b3fda1c23359f2c7",
       "resolvedCommit": "0bfa7020c97f841e08078ae7b3fda1c23359f2c7",
       "compileSdkVersion": "26.1.0",
       "compatibleSdkVersion": 23,
@@ -670,6 +642,524 @@
       "size": {
         "lines": 107263,
         "nonBlankLines": 98565
+      }
+    },
+    {
+      "name": "applications_camera",
+      "path": "projects/applications_camera",
+      "repo": "https://gitcode.com/openharmony/applications_camera.git",
+      "revision": "master",
+      "resolvedCommit": "0e2611f3c921375d5efde97951416d81a6b93fa1",
+      "compileSdkVersion": "26.1.0",
+      "compatibleSdkVersion": 20,
+      "targetSdkVersion": 20,
+      "size": {
+        "lines": 151145,
+        "nonBlankLines": 138047
+      }
+    },
+    {
+      "name": "applications_calendar",
+      "path": "projects/applications_calendar",
+      "repo": "https://gitcode.com/openharmony/applications_calendar.git",
+      "revision": "master",
+      "resolvedCommit": "a44b0ad503f69e50943520a0ea569c9cfcb09a57",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": 23,
+      "targetSdkVersion": 23,
+      "size": {
+        "lines": 184615,
+        "nonBlankLines": 164696
+      }
+    },
+    {
+      "name": "applications_players",
+      "path": "projects/applications_players",
+      "repo": "https://gitcode.com/openharmony/applications_players.git",
+      "revision": "master",
+      "resolvedCommit": "9587269b312aaef3683a519adf6776e1f259bc74",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": 23,
+      "targetSdkVersion": 23,
+      "size": {
+        "lines": 90172,
+        "nonBlankLines": 83211
+      }
+    },
+    {
+      "name": "applications_call",
+      "path": "projects/applications_call",
+      "repo": "https://gitcode.com/openharmony/applications_call.git",
+      "revision": "master",
+      "resolvedCommit": "19ba9d3de45abdc1afc7365737bf26f36fc90d2a",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 208111,
+        "nonBlankLines": 193297
+      }
+    },
+    {
+      "name": "applications_launcher",
+      "path": "projects/applications_launcher",
+      "repo": "https://gitcode.com/openharmony/applications_launcher.git",
+      "revision": "master",
+      "resolvedCommit": "f75dfb6bf7276e942793b75e7a9081bbcd015843",
+      "compileSdkVersion": 20,
+      "compatibleSdkVersion": 20,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 36179,
+        "nonBlankLines": 32907
+      }
+    },
+    {
+      "name": "applications_systemui",
+      "path": "projects/applications_systemui",
+      "repo": "https://gitcode.com/openharmony/applications_systemui.git",
+      "revision": "master",
+      "resolvedCommit": "8b0271b62a72516686eb6ea94bcd43c6f7d6e397",
+      "compileSdkVersion": 12,
+      "compatibleSdkVersion": 12,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 27825,
+        "nonBlankLines": 25134
+      }
+    },
+    {
+      "name": "applications_notes",
+      "path": "projects/applications_notes",
+      "repo": "https://gitcode.com/openharmony/applications_notes.git",
+      "revision": "master",
+      "resolvedCommit": "93b08f4afb1874b93329b19b879a6f52956af242",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "26.0.0",
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 9576,
+        "nonBlankLines": 8931
+      }
+    },
+    {
+      "name": "jidecards-anki-harmonyos",
+      "path": "projects/jidecards-anki-harmonyos",
+      "repo": "https://gitcode.com/wuweiyouzuoju/jidecards-anki-harmonyos.git",
+      "revision": "main",
+      "resolvedCommit": "1bacd2693a1da3d2b32a41f3de95f5a133f73db1",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.0.1(21)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 165660,
+        "nonBlankLines": 156471
+      }
+    },
+    {
+      "name": "harmony-media-player",
+      "path": "projects/harmony-media-player",
+      "repo": "https://gitcode.com/m0_46189766/harmony-media-player.git",
+      "revision": "main",
+      "resolvedCommit": "dda97f90cf8b83a573e476f0c21735b611143310",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.1.0(23)",
+      "targetSdkVersion": "6.1.0(23)",
+      "size": {
+        "lines": 84615,
+        "nonBlankLines": 80052
+      }
+    },
+    {
+      "name": "MultiAgent-SmartHome",
+      "path": "projects/MultiAgent-SmartHome",
+      "repo": "https://gitcode.com/gcw_QsZWrbAk/MultiAgent-SmartHome.git",
+      "revision": "main",
+      "resolvedCommit": "7f76e9c988234114f2c79057999f7616b743fa1e",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.1.0(23)",
+      "targetSdkVersion": "6.1.1(24)",
+      "size": {
+        "lines": 39197,
+        "nonBlankLines": 34474
+      }
+    },
+    {
+      "name": "osu-mc-hmos-mp3",
+      "path": "projects/osu-mc-hmos-mp3",
+      "repo": "https://gitcode.com/hmos-dev/osu-mc-hmos-mp3.git",
+      "revision": "feature/mp3",
+      "resolvedCommit": "2080ffbfe70033a695bda65de458e094a87f307b",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "26.0.0",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 41640,
+        "nonBlankLines": 39592
+      }
+    },
+    {
+      "name": "SmartSeniorHMOS",
+      "path": "projects/SmartSeniorHMOS",
+      "repo": "https://gitcode.com/CAPTAIN1275/SmartSeniorHMOS.git",
+      "revision": "master",
+      "resolvedCommit": "44a29fd596ee72a00259cc7ba979d577880c9023",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.1.1(24)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 25523,
+        "nonBlankLines": 23919
+      }
+    },
+    {
+      "name": "BiliRadio",
+      "path": "projects/BiliRadio",
+      "repo": "https://gitcode.com/Link-Z-233/BiliRadio.git",
+      "revision": "master",
+      "resolvedCommit": "604f3daaa38bf99fb923916c5ae07c8bfad1e185",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "26.0.0",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 20383,
+        "nonBlankLines": 19177
+      }
+    },
+    {
+      "name": "OpenGallery_Public",
+      "path": "projects/OpenGallery_Public",
+      "repo": "https://gitcode.com/Hitcode/OpenGallery_Public.git",
+      "revision": "master",
+      "resolvedCommit": "6f7aee7ce78cc2565e8b005219b79a60e102bdbf",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 17031,
+        "nonBlankLines": 16029
+      }
+    },
+    {
+      "name": "TermArk",
+      "path": "projects/TermArk",
+      "repo": "https://gitcode.com/leveleven/TermArk.git",
+      "revision": "main",
+      "resolvedCommit": "cb8e05ed54b8d57e65af752fba84c0fe656c7215",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.0.0(20)",
+      "targetSdkVersion": "6.1.0(23)",
+      "size": {
+        "lines": 12932,
+        "nonBlankLines": 12128
+      }
+    },
+    {
+      "name": "OpenHarmony-MuJie-Browser",
+      "path": "projects/OpenHarmony-MuJie-Browser",
+      "repo": "https://gitcode.com/MiaoSir1988/OpenHarmony-MuJie-Browser.git",
+      "revision": "main",
+      "resolvedCommit": "ee644e456afea4c5b3416897fcaf38f05481e149",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "5.0.0(12)",
+      "targetSdkVersion": "6.0.0(20)",
+      "size": {
+        "lines": 13500,
+        "nonBlankLines": 12449
+      }
+    },
+    {
+      "name": "JianYuanYanDu",
+      "path": "projects/JianYuanYanDu",
+      "repo": "https://gitcode.com/2501_93573368/JianYuanYanDu.git",
+      "revision": "main",
+      "resolvedCommit": "4c8ab16161b7c670c4a6dbfad411f495d8167ba5",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "5.1.1(19)",
+      "targetSdkVersion": "6.1.1(24)",
+      "size": {
+        "lines": 11521,
+        "nonBlankLines": 10913
+      }
+    },
+    {
+      "name": "BiliMusic",
+      "path": "projects/BiliMusic",
+      "repo": "https://gitcode.com/Link-Z-233/BiliMusic.git",
+      "revision": "main",
+      "resolvedCommit": "0f10b93aff269f05f8daa03bd78dbf9b7b0a70ed",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 10328,
+        "nonBlankLines": 9579
+      }
+    },
+    {
+      "name": "yvfuture",
+      "path": "projects/yvfuture",
+      "repo": "https://gitcode.com/li_shuo/yvfuture.git",
+      "revision": "main",
+      "resolvedCommit": "17575bb600e8a338910ba044d3369f5dc4db0345",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 63457,
+        "nonBlankLines": 57113
+      }
+    },
+    {
+      "name": "RSSN-HarmonyOS",
+      "path": "projects/RSSN-HarmonyOS",
+      "repo": "https://gitcode.com/Jame9703/RSSN-HarmonyOS.git",
+      "revision": "main",
+      "resolvedCommit": "e7c95a626af53d96ec021ee5077c2744826b3d8e",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 77749,
+        "nonBlankLines": 73099
+      }
+    },
+    {
+      "name": "OpenHarmony-MuJie-FlowDay",
+      "path": "projects/OpenHarmony-MuJie-FlowDay",
+      "repo": "https://gitcode.com/MiaoSir1988/OpenHarmony-MuJie-FlowDay.git",
+      "revision": "main",
+      "resolvedCommit": "0b7bfd95386d4641783714ad5cfb0c5d743c8e1c",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "5.0.0(12)",
+      "targetSdkVersion": "6.0.0(20)",
+      "size": {
+        "lines": 10572,
+        "nonBlankLines": 9875
+      }
+    },
+    {
+      "name": "XHTByfw",
+      "path": "projects/XHTByfw",
+      "repo": "https://gitcode.com/hnyqwq/XHTByfw.git",
+      "revision": "master",
+      "resolvedCommit": "62576679f94fe493e13d69d445c4668472548962",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 8314,
+        "nonBlankLines": 7586
+      }
+    },
+    {
+      "name": "HarmonyOS-APP-md-reader",
+      "path": "projects/HarmonyOS-APP-md-reader",
+      "repo": "https://gitcode.com/gcw_qHAw3DfL/HarmonyOS-APP-md-reader.git",
+      "revision": "main",
+      "resolvedCommit": "c6121848bed2bd083bf0a31eff53bc36bd4a4208",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.1.1(24)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 11191,
+        "nonBlankLines": 10536
+      }
+    },
+    {
+      "name": "HarmonyOS-APPTMPL-Exam",
+      "path": "projects/HarmonyOS-APPTMPL-Exam",
+      "repo": "https://gitcode.com/harmony-practice-center/HarmonyOS-APPTMPL-Exam.git",
+      "revision": "main",
+      "resolvedCommit": "c7196ee15ba8799bf921e171ead6401448bcd057",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "6.0.1(21)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 40814,
+        "nonBlankLines": 38000
+      }
+    },
+    {
+      "name": "HarmonyOS-APPTMPL-Express",
+      "path": "projects/HarmonyOS-APPTMPL-Express",
+      "repo": "https://gitcode.com/harmony-practice-center/HarmonyOS-APPTMPL-Express.git",
+      "revision": "main",
+      "resolvedCommit": "e52b67b6afb6779d74bbbdccf5fa1c49913b901a",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "6.0.1(21)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 36326,
+        "nonBlankLines": 33546
+      }
+    },
+    {
+      "name": "HarmonyOS-APPTMPL-Calendar",
+      "path": "projects/HarmonyOS-APPTMPL-Calendar",
+      "repo": "https://gitcode.com/harmony-practice-center/HarmonyOS-APPTMPL-Calendar.git",
+      "revision": "main",
+      "resolvedCommit": "25e97fa9cfb9ec3a7161f7c1399ed6d83f3f479b",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "6.0.1(21)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 24632,
+        "nonBlankLines": 22617
+      }
+    },
+    {
+      "name": "HarmonyOS-APP-Inspiration-Note",
+      "path": "projects/HarmonyOS-APP-Inspiration-Note",
+      "repo": "https://gitcode.com/harmony-practice-center/HarmonyOS-APP-Inspiration-Note.git",
+      "revision": "main",
+      "resolvedCommit": "5925ac9147263efabd17c170da7d4b6d21e1a6fc",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "6.1.1(24)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 15865,
+        "nonBlankLines": 14612
+      }
+    },
+    {
+      "name": "Red_Coding",
+      "path": "projects/Red_Coding",
+      "repo": "https://gitcode.com/suit_sz_openharmony/Red_Coding.git",
+      "revision": "main",
+      "resolvedCommit": "c0408eff6162a101e7d443b44efd2ea032d077a5",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "5.0.2(14)",
+      "targetSdkVersion": "6.1.1(24)",
+      "size": {
+        "lines": 14191,
+        "nonBlankLines": 13244
+      }
+    },
+    {
+      "name": "Vignette",
+      "path": "projects/Vignette",
+      "repo": "https://gitcode.com/weixin_36488316/Vignette.git",
+      "revision": "main",
+      "resolvedCommit": "656aaecbc7b52e879b1e926050d6ffb4ada833e9",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 60406,
+        "nonBlankLines": 53597
+      }
+    },
+    {
+      "name": "amcl",
+      "path": "projects/amcl",
+      "repo": "https://github.com/LZZLHY/amcl.git",
+      "revision": "main",
+      "resolvedCommit": "a754063fb295a91e5bf1b884ab322e3ab221303a",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 197734,
+        "nonBlankLines": 184548
+      }
+    },
+    {
+      "name": "musicfreeOH",
+      "path": "projects/musicfreeOH",
+      "repo": "https://github.com/crazypig321/musicfreeOH.git",
+      "revision": "main",
+      "resolvedCommit": "af1901b67604a4f035c5cb30898994e8d3af4077",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.1.0(23)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 53848,
+        "nonBlankLines": 50349
+      }
+    },
+    {
+      "name": "Bika-HarmonyOS",
+      "path": "projects/Bika-HarmonyOS",
+      "repo": "https://github.com/LoMoCatAp/Bika-HarmonyOS.git",
+      "revision": "main",
+      "resolvedCommit": "d79e2146ff7a81eefcade5058cb88de3cc6ba015",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 28184,
+        "nonBlankLines": 26478
+      }
+    },
+    {
+      "name": "LibreTV-for-HarmonyOS",
+      "path": "projects/LibreTV-for-HarmonyOS",
+      "repo": "https://github.com/panhaichen-creator/LibreTV-for-HarmonyOS.git",
+      "revision": "main",
+      "resolvedCommit": "5eaaa50d0f2b701b8692af014fd8a57782adf376",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "26.0.0",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 21575,
+        "nonBlankLines": 20386
+      }
+    },
+    {
+      "name": "UniClipboardHarmonyOS",
+      "path": "projects/UniClipboardHarmonyOS",
+      "repo": "https://github.com/haohaoai0/UniClipboardHarmonyOS.git",
+      "revision": "main",
+      "resolvedCommit": "f27d2c3c57848639904f77508e3a47d2b16f7f07",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": "6.1.0(23)",
+      "targetSdkVersion": "6.1.1(24)",
+      "size": {
+        "lines": 11452,
+        "nonBlankLines": 10926
+      }
+    },
+    {
+      "name": "link-my-harmony",
+      "path": "projects/link-my-harmony",
+      "repo": "https://github.com/xiebyapps/link-my-harmony.git",
+      "revision": "master",
+      "resolvedCommit": "d618c879af84777d3bf7dcf4086ebb67d0b7ec4f",
+      "compileSdkVersion": null,
+      "compatibleSdkVersion": null,
+      "targetSdkVersion": null,
+      "size": {
+        "lines": 10252,
+        "nonBlankLines": 9207
+      }
+    },
+    {
+      "name": "oh-smartcampus",
+      "path": "projects/oh-smartcampus",
+      "repo": "https://gitcode.com/happpy/oh-smartcampus.git",
+      "revision": "master",
+      "resolvedCommit": "33cd74879f4278dcbb92179ec05035ea5f016823",
+      "compileSdkVersion": 12,
+      "compatibleSdkVersion": 12,
+      "targetSdkVersion": 12,
+      "size": {
+        "lines": 13016,
+        "nonBlankLines": 11986
+      }
+    },
+    {
+      "name": "HarmonyOS-APPTMPL-comprehensive-news",
+      "path": "projects/HarmonyOS-APPTMPL-comprehensive-news",
+      "repo": "https://gitcode.com/harmony-practice-center/HarmonyOS-APPTMPL-comprehensive-news.git",
+      "revision": "main",
+      "resolvedCommit": "2fb0b873a4f2e736455848cdc0003a6cb9a3a815",
+      "compileSdkVersion": "26.0.0",
+      "compatibleSdkVersion": "6.1.0(23)",
+      "targetSdkVersion": "26.0.0",
+      "size": {
+        "lines": 149878,
+        "nonBlankLines": 142289
       }
     }
   ]
