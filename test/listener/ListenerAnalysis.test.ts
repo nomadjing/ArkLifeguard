@@ -133,6 +133,11 @@ describe('listener registration cleanup obligations without capture analysis', (
             expect(result.success, result.error).toBe(true);
             expect(result.diagnostics).toEqual([]);
         });
+    it('reports a discarded timeout that unconditionally schedules itself again', () => {
+        expect(run('RepeatingTimeout').diagnostics).toMatchObject([{ ruleId: 'TimeoutRegistration' }]);
+        expect(run('GuardedTimeout').diagnostics).toEqual([]);
+        expect(run('CancellableTimeout').diagnostics).toEqual([]);
+    });
     it('keeps independent registrations and resource ownership separate', () => {
         expect(run('TwoListeners').diagnostics).toHaveLength(2);
         expect(new ResourceRunner(scene).runWithDummyMain(entry('EventLeak')).diagnostics).toEqual([]);
@@ -276,6 +281,16 @@ describe('listener registration cleanup obligations without capture analysis', (
         const result = run('WindowStageCallbackRegistration');
         expect(result.success, result.error).toBe(true);
         expect(result.diagnostics).toMatchObject([{ ruleId: 'EmitterRegistration' }]);
+    });
+    it('finds registrations inside SDK timeouts without assuming delayed cleanup has happened', () => {
+        const result = run('TimeoutCallbackRegistration');
+        expect(result.success, result.error).toBe(true);
+        const coverage = result.coverage?.find(rule => rule.ruleId === 'EmitterRegistration');
+        expect(coverage?.reachedAllocatorCalls).toBe(3);
+        expect(result.diagnostics).toMatchObject([
+            { ruleId: 'EmitterRegistration' },
+            { ruleId: 'EmitterRegistration' },
+        ]);
     });
     it('fails explicitly for missing or invalid rules', () => {
         expect(new ListenerRunner(scene, []).runWithDummyMain(entry('EventLeak')).success).toBe(false);

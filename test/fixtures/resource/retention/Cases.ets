@@ -33,6 +33,19 @@ class CapturedBuffer { onCreate() { const buffer = new ArrayBuffer(1024); emitte
 class DynamicThis { value = 1; onCreate() { emitter.on({eventId: 1}, function () { this.value++; }); } onDestroy() {} }
 class OnceListener { value = 1; onCreate() { emitter.once({eventId: 1}, () => { this.value++; }); } onDestroy() {} }
 class TimeoutListener { value = 1; onCreate() { setTimeout(() => { this.value++; }, 1); } onDestroy() {} }
+class RepeatingTimeout {
+  schedule() { setTimeout(() => { this.schedule(); }, 1); }
+}
+class GuardedTimeout {
+  stopped = false;
+  schedule() { setTimeout(() => { if (!this.stopped) this.schedule(); }, 1); }
+  stop() { this.stopped = true; }
+}
+class CancellableTimeout {
+  token = -1;
+  schedule() { this.token = setTimeout(() => { this.schedule(); }, 1); }
+  stop() { clearTimeout(this.token); }
+}
 class PartialOff { value = 1; listener = () => { this.value++; }; onCreate() { emitter.on({eventId: 1}, this.listener); } onDestroy(clear: boolean) { if (clear) emitter.off(1, this.listener); } }
 class WrongTimer { value = 1; onCreate() { setInterval(() => { this.value++; }, 1); } onDestroy() { clearInterval(99); } }
 class HelperRegistration { value = 1; listener = () => { this.value++; }; register(callback: () => void) { emitter.on({eventId: 1}, callback); } onCreate() { this.register(this.listener); } onDestroy() { emitter.off(1, this.listener); } }
@@ -251,6 +264,9 @@ export class Cases {
  static DynamicThisCase() { const owner = new DynamicThis(); owner.onCreate(); owner.onDestroy(); }
  static OnceListenerCase() { const owner = new OnceListener(); owner.onCreate(); owner.onDestroy(); }
  static TimeoutListenerCase() { const owner = new TimeoutListener(); owner.onCreate(); owner.onDestroy(); }
+ static RepeatingTimeoutCase() { new RepeatingTimeout().schedule(); }
+ static GuardedTimeoutCase() { const owner = new GuardedTimeout(); owner.schedule(); owner.stop(); }
+ static CancellableTimeoutCase() { const owner = new CancellableTimeout(); owner.schedule(); owner.stop(); }
  static PartialOffCase() { const owner = new PartialOff(); owner.onCreate(); owner.onDestroy(); }
  static WrongTimerCase() { const owner = new WrongTimer(); owner.onCreate(); owner.onDestroy(); }
  static HelperRegistrationCase() { const owner = new HelperRegistration(); owner.onCreate(); owner.onDestroy(); }
@@ -364,6 +380,15 @@ export class Cases {
          hub.on('cleaned', () => {});
          hub.off('cleaned');
      });
+ }
+ static TimeoutCallbackRegistrationCase() {
+     emitter.on({eventId: 1}, () => {});
+     setTimeout(() => {
+         emitter.off(1);
+         emitter.on({eventId: 2}, () => {});
+         emitter.on({eventId: 3}, () => {});
+         emitter.off(3);
+     }, 10);
  }
  static WindowStageCallbackRegistrationCase(stage: window.WindowStage) {
      stage.loadContent('pages/Index', () => {

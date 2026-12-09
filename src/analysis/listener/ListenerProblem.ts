@@ -1,5 +1,5 @@
 import {
-    ArkInstanceInvokeExpr, ArkInstanceFieldRef, ArkStaticFieldRef,
+    ArkInstanceInvokeExpr, ArkInstanceFieldRef, ArkInvokeStmt, ArkStaticFieldRef,
     type ArkMethod, type Scene, type Stmt,
 } from '../../adapter/arkanalyzer';
 import type { FlowFunction } from '../../ifds/DataflowProblem';
@@ -27,15 +27,46 @@ export class ListenerProblem extends ResourceProblem {
     private readonly identities: ListenerIdentity;
     private readonly effects: ListenerEffects;
     constructor(entry: Stmt, method: ArkMethod, private readonly listenerRules: readonly ListenerRule[],
-        private readonly scene: Scene, successors: (stmt: Stmt) => readonly Stmt[]) {
-        super(entry, method, listenerContracts(listenerRules), successors);
+        private readonly scene: Scene, private readonly listenerSuccessors: (stmt: Stmt) => readonly Stmt[]) {
+        super(entry, method, listenerContracts(listenerRules), listenerSuccessors);
         for (const rule of listenerRules) {
             for (const index of [rule.callbackIndex, rule.eventIndex, rule.releaseEventIndex, rule.releaseCallbackIndex]) {
                 if (index !== undefined && (!Number.isInteger(index) || index < 0)) throw new Error(`Invalid listener argument index: ${rule.id}`);
             }
         }
-        this.identities = new ListenerIdentity(scene, successors);
+        this.identities = new ListenerIdentity(scene, listenerSuccessors);
         this.effects = new ListenerEffects(scene, listenerRules);
+    }
+
+    private isUncancelledRepeatingTimeout(stmt: Stmt, rule: ListenerRule): boolean {
+        if (rule.kind !== 'timer' || !(stmt instanceof ArkInvokeStmt)) return false;
+        const cfg = stmt.getCfg();
+        const method = cfg?.getDeclaringMethod();
+        if (!method || cfg.getBlocks().size !== 1) return false;
+        const callback = getProjectFunctionArgumentMethod(this.scene, stmt.getInvokeExpr()!, rule.callbackIndex);
+        const entry = callback?.getCfg()?.getStartingStmt();
+        if (!entry) return false;
+
+        // A one-shot callback becomes recurring if every normal exit first
+        // calls the unconditional scheduler again on the same receiver.
+        const pending = [entry];
+        const visited = new Set<Stmt>();
+        let reschedules = false;
+        while (pending.length) {
+            const next = pending.pop()!;
+            if (visited.has(next)) continue;
+            visited.add(next);
+            const invoke = next.getInvokeExpr();
+            if (isDirectCallee(next, method) &&
+                (!(invoke instanceof ArkInstanceInvokeExpr) || invoke.getBase().getName() === 'this')) {
+                reschedules = true;
+                continue;
+            }
+            const successors = this.listenerSuccessors(next);
+            if (!successors.length) return false;
+            pending.push(...successors);
+        }
+        return reschedules;
     }
 
     private registrationContinuation(stmt: Stmt): ArkMethod | null {
@@ -47,10 +78,15 @@ export class ListenerProblem extends ResourceProblem {
         const signature = invoke.getMethodSignature();
         const owner = signature.getDeclaringClassSignature();
         const file = owner.getDeclaringFileSignature();
-        if (!matchesSdkDeclarationFile(file.getFileName(), '@ohos.window.d.ts') || !this.scene.hasSdkFile(file)) {
+        if (!this.scene.hasSdkFile(file)) return null;
+        const name = signature.getMethodSubSignature().getMethodName();
+        if (name === 'setTimeout' && owner.getClassName() === '%dflt' &&
+            matchesSdkDeclarationFile(file.getFileName(), 'global.d.ts')) {
+            return getProjectFunctionArgumentMethod(this.scene, invoke, 0);
+        }
+        if (!matchesSdkDeclarationFile(file.getFileName(), '@ohos.window.d.ts')) {
             return null;
         }
-        const name = signature.getMethodSubSignature().getMethodName();
         if (name === 'getLastWindow' ||
             (owner.getClassName() === 'WindowStage' && (name === 'getMainWindow' || name === 'loadContent'))) {
             return getProjectFunctionArgumentMethod(this.scene, invoke, invoke.getArgs().length - 1);
@@ -140,7 +176,8 @@ export class ListenerProblem extends ResourceProblem {
         if (fact.isZero()) {
             const result = new Set([fact]);
             for (const rule of this.listenerRules) {
-                if (!invoke || !rule.allocators.includes(signature!) || rule.selfExpiring) continue;
+                if (!invoke || !rule.allocators.includes(signature!) ||
+                    (rule.selfExpiring && !this.isUncancelledRepeatingTimeout(stmt, rule))) continue;
                 const callback = invoke.getArgs()[rule.callbackIndex];
                 const registrar = rule.registrar === 'system' ? 'system'
                     : invoke instanceof ArkInstanceInvokeExpr
