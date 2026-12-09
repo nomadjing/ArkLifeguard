@@ -117,7 +117,7 @@ describe('ReportGenerator', () => {
         expect(report).not.toContain('memoryAnalysis');
         if (format === 'json') {
             const json = JSON.parse(report);
-            expect(json.summary.listenerLeaks).toBe(1);
+            expect(json.listenerAnalysis.diagnosticCount).toBe(1);
             expect(json.listenerAnalysis.diagnostics[0]).not.toHaveProperty('confidence');
             expect(json.resourceAnalysis.diagnostics[0]).not.toHaveProperty('confidence');
             expect(json.nullness.diagnostics[0].confidence).toBe('high');
@@ -205,18 +205,21 @@ describe('ReportGenerator', () => {
         expect(userReport.resourceAnalysis).not.toHaveProperty('entryMethod');
         expect(userReport.resourceAnalysis).not.toHaveProperty('reachedStatements');
         expect(userReport.resourceAnalysis).not.toHaveProperty('reachedFacts');
+        const detailed = JSON.parse(new ReportGenerator().generate(withStatistics, { format: 'json', details: true }));
+        expect(detailed.details.ifds.resourceAnalysis.statistics.duplicateEdgesSkipped).toBe(2);
+        expect(detailed.details.ifds.resourceAnalysis).not.toHaveProperty('coverage');
+        expect(detailed.details.lifecycle).not.toHaveProperty('summary');
     });
 
     it('keeps the default JSON report focused on diagnostics', () => {
         const report = JSON.parse(new ReportGenerator().generate(result, { format: 'json' }));
-        expect(report.summary).toEqual({
-            nullDereferences: 1,
-            resourceLeaks: 1,
-        });
+        expect(report).not.toHaveProperty('summary');
+        expect(report.nullness.diagnosticCount).toBe(1);
+        expect(report.resourceAnalysis.diagnosticCount).toBe(1);
         expect(report.nullness.diagnostics).toHaveLength(1);
         expect(report.resourceAnalysis.diagnostics).toHaveLength(1);
         expect(report.resourceAnalysis.status).toBe('success');
-        expect(report.schemaVersion).toBe(5);
+        expect(report.schemaVersion).toBe(6);
         expect(report).not.toHaveProperty('newResourceAnalysis');
         expect(report.resourceAnalysis).not.toHaveProperty('methodLocal');
         expect(report.duration).toEqual({ total: 155 });
@@ -256,11 +259,11 @@ describe('ReportGenerator', () => {
         expect(report).not.toContain('方法内资源');
     });
 
-    it.each(['text', 'markdown', 'html'] as const)('distinguishes a disabled resource module in %s', format => {
+    it.each(['text', 'markdown', 'html'] as const)('omits a disabled resource module in %s', format => {
         const disabled: ProjectAnalysisResult = { ...result, resourceAnalysis: {
             enabled: false, status: 'disabled', success: true, entryMethod: '', diagnostics: [] } };
         const report = new ReportGenerator().generate(disabled, { format });
-        expect(report).toContain('未启用资源泄漏分析');
+        expect(report).not.toContain('资源泄漏诊断');
         expect(report).not.toContain('未检出资源泄漏候选问题');
     });
 

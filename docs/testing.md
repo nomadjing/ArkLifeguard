@@ -79,11 +79,48 @@ npm run test:nullness:real-apps -- --list
 npm run test:resource:real-apps -- \
   --project PROJECT_NAME \
   --sdk-root "/path/to/sdk-root" --timeout-ms 180000 \
-  --ifds-stats --output out/resource-real-apps.json
+  --report-details --output out/resource-real-apps.json
 ```
 
-资源脚本直接运行唯一资源引擎，不接受 `--engine`。报告 schema 为 2，`resourceAnalysis.diagnostics` 为唯一诊断数组，计数、置信度、创建调用覆盖与统计分别保存。两个真实应用脚本分别运行资源或空指针，不负责listener 真实应用精度评估。
+资源脚本用 `--analysis resource` 或 `--analysis listener` 选择检查，输出 schema 2 的批量报告。诊断位于 `projects[].resourceAnalysis.diagnostics` 或 `projects[].listenerAnalysis.diagnostics`。空指针批量脚本输出 schema 3。两种脚本均可用 `--report-details` 保留研究统计。
 
 逐项目独立进程、超时与增量报告记录执行状态、候选、覆盖、统计和内存。单项目成功只证明执行完成；缺少人工真值时不能计算可信的缺陷 Precision/Recall。
 
 实验输出属于 `out/` 或 `artifacts/validation/`，不作为模块使用说明。保留数据必须带来源、版本/指纹、配置和覆盖；旧输出不代表当前稳定版本的实测结果。
+
+### 逐项目运行 CLI
+
+在仓库根目录运行下面的命令。脚本按清单顺序分析全部项目，将每个应用的 Listener 诊断写到 `out/listener/arklifeguard/<项目名>.json`。
+
+```bash
+python3 - <<'PY'
+import json
+import subprocess
+from pathlib import Path
+
+apps_root = Path("HarmonyRealApps")
+projects = json.loads((apps_root / "meta.json").read_text(encoding="utf-8"))["projects"]
+out = Path("out/listener/arklifeguard")
+out.mkdir(parents=True, exist_ok=True)
+
+failed = []
+for index, project in enumerate(projects, 1):
+    name = project["name"]
+    report = out / f"{name}.json"
+    print(f"[{index}/{len(projects)}] {name} → {report}", flush=True)
+    result = subprocess.run([
+        "npm", "run", "cli", "--", "analyze", str(apps_root / project["path"]),
+        "--checks", "listener", "--sdk-root", "sdk/default",
+        "--format", "json", "--output", str(report),
+    ])
+    if result.returncode:
+        failed.append((name, result.returncode))
+
+print(f"成功 {len(projects) - len(failed)}/{len(projects)}")
+for name, code in failed:
+    print(f"失败 {name}，退出码 {code}")
+raise SystemExit(bool(failed))
+PY
+```
+
+单项目报告的数量和诊断分别在 `listenerAnalysis.diagnosticCount` 和 `listenerAnalysis.diagnostics`。如需保留 DummyMain 和 IFDS 统计，在参数列表加入 `"--report-details"`。脚本会继续处理失败项目之后的应用，重复运行会覆盖同名报告。

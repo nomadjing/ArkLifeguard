@@ -42,6 +42,7 @@ export interface ProjectAnalysisOptions {
     maxAccessPathLength?: number;
     maxPropagationDepth?: number;
     collectSolverStatistics?: boolean;
+    collectRuleCoverage?: boolean;
     solverProgressPath?: string;
     verbose?: boolean;
 }
@@ -189,6 +190,7 @@ const DEFAULT_OPTIONS: Required<Omit<
     maxAccessPathLength: analysisDefaults.nullness.maxAccessPathLength,
     maxPropagationDepth: analysisDefaults.nullness.maxPropagationDepth,
     collectSolverStatistics: false,
+    collectRuleCoverage: true,
     solverProgressPath: '',
     verbose: analysisDefaults.verbose,
 };
@@ -260,7 +262,7 @@ export class ProjectAnalyzer {
                     releaseOwners,
                     this.options.solverProgressPath ? `${this.options.solverProgressPath}.resource.json` : undefined,
                     this.options.resourceRulesConfigPath,
-                ).runWithDummyMain(dummyMain);
+                ).runWithDummyMain(dummyMain, undefined, this.options.collectRuleCoverage);
             } catch (error) {
                 resourceResult = {
                     enabled: true, status: 'failed', success: false,
@@ -284,7 +286,7 @@ export class ProjectAnalyzer {
                     releaseOwners,
                     this.options.solverProgressPath ? `${this.options.solverProgressPath}.listener.json` : undefined,
                     this.options.listenerRulesConfigPath,
-                ).runWithDummyMain(dummyMain);
+                ).runWithDummyMain(dummyMain, undefined, this.options.collectRuleCoverage);
             } catch (error) {
                 listenerResult = {
                     enabled: true, status: 'failed', success: false,

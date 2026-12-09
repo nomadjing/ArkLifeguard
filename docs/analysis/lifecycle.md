@@ -18,7 +18,7 @@ const dummyMain = creator.getDummyMain();
 
 ```bash
 npm run cli -- analyze "/path/to/app" --sdk "/path/to/ets" \
-  --checks resource,listener --lifecycle-report out/lifecycle.json
+  --checks resource,listener --report-details --output out/report.json
 ```
 
 ## 收集与控制流
@@ -41,7 +41,7 @@ compact dispatcher 直接连接事件调用块，避免额外的逐事件条件�
 
 DummyMain 决定方法入口及其调度后继，领域模块决定事实传播、资源义务和诊断规则。空指针入口使用 `NULLNESS_LIFECYCLE_ORDER`，包含前台重入；资源/listener 沿入口调用与返回传播清理义务，不再提供对象寿命终点或 GC 保留判定。
 
-`lifecycleStatistics` 仅提供收集到的 Ability、Component 和 UI 回调数量。独立生命周期报告为 `schemaVersion: 2`，删除了分层裁剪与 scope 转移统计；主诊断报告为 `schemaVersion: 5`。
+单项目 CLI 的 JSON 报告使用 `schemaVersion: 6`。`--report-details` 将 DummyMain、生命周期模型和 `lifecycleStatistics` 一并写入 `details.lifecycle`。`lifecycleStatistics` 记录收集到的 Ability、Component 和 UI 回调数量。
 
 查看生成的 IR 和伪代码：
 

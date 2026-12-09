@@ -79,12 +79,12 @@ describe('ArkLifeguard CLI', () => {
         });
         expect(JSON.parse(json ?? '{}').resourceAnalysis).not.toHaveProperty('ruleIds');
         expect(JSON.parse(json ?? '{}').resourceAnalysis).not.toHaveProperty('coverage');
-        expect(JSON.parse(json ?? '{}').summary.resourceLeaks).toBe(1);
+        expect(JSON.parse(json ?? '{}').resourceAnalysis.diagnosticCount).toBe(1);
         expect(JSON.parse(json ?? '{}').resourceAnalysis.diagnostics).toMatchObject([{
             ruleId: 'HttpRequestNotDestroyed',
         }]);
         expect(JSON.parse(json ?? '{}')).not.toHaveProperty('newResourceAnalysis');
-        expect(JSON.parse(json ?? '{}').nullness).toMatchObject({ enabled: false });
+        expect(JSON.parse(json ?? '{}')).not.toHaveProperty('nullness');
         output.mockRestore();
     });
 
@@ -131,10 +131,11 @@ describe('ArkLifeguard CLI', () => {
                 '--sdk', fixturePath('resource', 'platform-sdk'), '--checks', checks, '--format', 'json']);
             expect(code).toBe(0);
             const report = JSON.parse(output.mock.calls.map(call => call.join(' ')).find(value => value.startsWith('{')) ?? '{}');
-            expect(report.schemaVersion).toBe(5);
-            expect(report.nullness.enabled).toBe(false);
-            expect(report.resourceAnalysis.enabled).toBe(checks.includes('resource'));
-            expect(report.listenerAnalysis.enabled).toBe(checks.includes('listener'));
+            expect(report.schemaVersion).toBe(6);
+            expect(report).not.toHaveProperty('nullness');
+            expect(report).not.toHaveProperty('summary');
+            expect(Boolean(report.resourceAnalysis)).toBe(checks.includes('resource'));
+            expect(Boolean(report.listenerAnalysis)).toBe(checks.includes('listener'));
             if (checks.includes('listener')) expect(report.listenerAnalysis.diagnostics).toHaveLength(1);
             if (checks.includes('resource')) expect(report.resourceAnalysis.diagnostics).toHaveLength(1);
             expect(report).not.toHaveProperty('closureAnalysis');
@@ -165,11 +166,17 @@ describe('ArkLifeguard CLI', () => {
             expect(code).toBe(0);
             expect(fs.readdirSync(path.join(directory, 'out'))).toEqual(['report.json']);
             const report = JSON.parse(fs.readFileSync(path.join(directory, 'out', 'report.json'), 'utf8'));
-            expect(report.schemaVersion).toBe(5);
+            expect(report.schemaVersion).toBe(6);
             expect(report.listenerAnalysis.diagnostics).toHaveLength(1);
+            expect(report.listenerAnalysis.diagnosticCount).toBe(1);
+            expect(report).not.toHaveProperty('nullness');
+            expect(report).not.toHaveProperty('resourceAnalysis');
+            expect(report).not.toHaveProperty('summary');
             expect(report.details.lifecycle.dummyMain.methodSignature).toContain('@extendedDummyMain');
             expect(report.details.lifecycle.dummyMain.edges).toBeGreaterThan(0);
-            expect(report.details.ifds.resourceAnalysis.enabled).toBe(false);
+            expect(report.details.ifds).not.toHaveProperty('resourceAnalysis');
+            expect(report.details.ifds).not.toHaveProperty('nullness');
+            expect(report.details.ifds.listenerAnalysis).not.toHaveProperty('coverage');
             expect(report.details.ifds.listenerAnalysis.statistics.processedEdges).toBeGreaterThan(0);
         } finally {
             process.chdir(previousCwd);

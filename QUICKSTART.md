@@ -74,40 +74,39 @@ SDK 按 `--sdk`、`--sdk-root`、仓库默认 SDK 的顺序选择。提供 `--sd
 
 批量分析也支持 `--report-details`。资源和监听分析使用 `npm run test:resource:real-apps`，空指针分析使用 `npm run test:nullness:real-apps`。批量报告默认隐藏研究细节，开启后可用 `--output` 指定报告路径。
 
+要为清单里的每个应用生成一份独立的单项目 Listener 报告，参见[逐项目运行 CLI](docs/testing.md#逐项目运行-cli)。
+
 ## JSON 报告
 
-主报告包含工程信息、执行状态、诊断计数和各检查的结果。
-单项目分析开启报告细节后，JSON 报告中的 `details.lifecycle` 和 `details.ifds` 分别记录生命周期模型与求解统计。
+单项目报告包含工程信息、执行状态和已启用的检查。每项检查通过 `diagnosticCount` 给出数量，通过 `diagnostics` 给出诊断列表。例如，`--checks listener` 的数量在 `listenerAnalysis.diagnosticCount`。
+
+开启 `--report-details` 后，同一份报告中的 `details.lifecycle` 和 `details.ifds` 分别记录生命周期模型与求解统计。
 
 ```json
 {
-    "schemaVersion": 5,
+    "schemaVersion": 6,
     "analysisKind": "arklifeguard",
     "status": "success",
     "project": {
         "name": "<项目名>",
         "path": "<工程目录>"
     },
-    "summary": {
-        "nullDereferences": 0,
-        "resourceLeaks": 1,
-        "listenerLeaks": 0
-    },
-    "nullness": { "enabled": false, "success": true, "diagnostics": [] },
     "resourceAnalysis": {
         "enabled": true,
         "status": "success",
         "success": true,
+        "diagnosticCount": 1,
         "diagnostics": [
             {
                 "ruleId": "ImageSourceNotReleased",
                 "reason": "unreleased",
                 "allocation": { "filePath": "<源码文件>", "line": 10, "col": 5 },
-                "boundary": { "filePath": "<源码文件>", "line": 18, "col": 5 }
+                "boundary": { "filePath": "<源码文件>", "line": 18, "col": 5 },
+                "evidence": []
             }
         ]
     },
-    "listenerAnalysis": { "enabled": false, "status": "disabled", "diagnostics": [] },
+    "duration": { "total": 155 },
     "warnings": [],
     "errors": []
 }

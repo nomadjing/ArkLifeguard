@@ -96,6 +96,7 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
                     maxAccessPathLength: options.maxAccessPathLength,
                     maxPropagationDepth: options.maxPropagationDepth,
                     collectSolverStatistics: options.reportDetails,
+                    collectRuleCoverage: false,
                     solverProgressPath: options.ifdsProgress ? path.resolve(options.ifdsProgress) : undefined,
                     verbose: options.verbose,
                 };

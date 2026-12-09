@@ -71,7 +71,11 @@ export class ResourceRunner {
         };
     }
 
-    runWithDummyMain(dummyMain: ArkMethod, onSolved?: (solver: DataflowSolver<ResourceFact>) => void): ResourceAnalysisResult {
+    runWithDummyMain(
+        dummyMain: ArkMethod,
+        onSolved?: (solver: DataflowSolver<ResourceFact>) => void,
+        collectRuleCoverage = true,
+    ): ResourceAnalysisResult {
         const entryMethod = dummyMain.getSignature().toString();
         if (this.rules.length === 0) {
             return {
@@ -170,7 +174,9 @@ export class ResourceRunner {
                           reachedFacts: [...byStatement.values()].reduce((sum, facts) => sum + facts.length, 0),
                           solverStatistics: solver.getStatistics(),
                           ...(propagationStatistics ? { propagationStatistics } : {}),
-                          coverage: collectResourceCoverage(this.scene, this.rules, stmt => byStatement.has(stmt)),
+                          ...(collectRuleCoverage ? {
+                              coverage: collectResourceCoverage(this.scene, this.rules, stmt => byStatement.has(stmt)),
+                          } : {}),
                       }
                     : {}),
             };

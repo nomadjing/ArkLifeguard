@@ -74,7 +74,7 @@ API 通过 `resourceRules` 或直接 `ResourceRunner` 注入 [ResourceRule](../.
 
 候选理由为 `unreleased`、`overwritten`、`wrong-release`、`unknown-ownership`，附分配点、边界和关键位置证据。`partially-released` 保留为结果类型兼容值；同一获取上下文的匹配释放只过滤普通出口候选，不过滤最后句柄丢失的覆盖证据。覆盖前所有权已降级为未知时，覆盖诊断仍为低置信度，不提升为已证实泄漏。方法返回/接收者字段转交按当前模型处理；没有完整多容器/多实例所有权证明。上下文最多保留 4 层返回调用，超出的内层区别会被合并；同一静态上下文在循环或递归中执行多次也不自动得到独立实例身份。
 
-`coverage` 分别统计全部/入口可达的创建与释放调用。`unresolvedRuleIds` 表示 SDK 绑定失败。创建调用未到达时的零候选，不是该调用被证明安全。统计开启时，完整 API 在 `solverStatistics` 中提供 IFDS 指标，CLI 通过 `--ifds-stats` 单独输出；主用户报告省略指标。
+`coverage` 记录创建与释放调用的匹配数和入口可达数。`unresolvedRuleIds` 表示 SDK 绑定失败。覆盖明细可通过完整分析 API 或批量详细报告查看。单项目 CLI 的 `--report-details` 将 IFDS 指标写入同一份报告中的 `details.ifds`。
 
 ## 资源身份的精度边界
 

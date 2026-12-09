@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProjectAnalysisResult } from '../application';
-import { LifecycleReportGenerator } from './LifecycleReportGenerator';
-import { SolverStatisticsReportGenerator } from './SolverStatisticsReportGenerator';
 
 export type ReportFormat = 'json' | 'text' | 'html' | 'markdown';
 export interface ReportOptions { format: ReportFormat; outputPath?: string; title?: string; details?: boolean }
@@ -46,14 +44,35 @@ export class ReportGenerator {
     }
 
     private details(result: ProjectAnalysisResult) {
+        const resource = result.resourceAnalysis;
+        const listener = result.listenerAnalysis;
+        const nullness = result.nullness;
+        const statistics = (module: ProjectAnalysisResult['resourceAnalysis']) => ({
+            ruleIds: module.ruleIds,
+            reachedStatements: module.reachedStatements,
+            reachedFacts: module.reachedFacts,
+            propagationStatistics: module.propagationStatistics,
+            statistics: module.solverStatistics ?? null,
+        });
         return {
-            settings: result.settings,
-            lifecycle: new LifecycleReportGenerator().build(result),
+            lifecycle: {
+                model: result.settings.lifecycleModel,
+                sdkPaths: result.settings.sdkPaths,
+                abilities: result.abilities,
+                components: result.components,
+                navigations: result.navigations,
+                dummyMain: result.dummyMain,
+                lifecycleStatistics: result.lifecycleStatistics,
+            },
             ifds: {
-                ...new SolverStatisticsReportGenerator().build(result),
-                ...(result.nullness.solverStatistics ? { nullness: {
-                    statistics: result.nullness.solverStatistics,
-                    breakdown: result.nullness.solverBreakdown,
+                ...(resource.enabled ? { resourceAnalysis: {
+                    ...statistics(resource), bounds: result.settings.resourceBounds,
+                } } : {}),
+                ...(listener?.enabled ? { listenerAnalysis: statistics(listener) } : {}),
+                ...(nullness.enabled ? { nullness: {
+                    bounds: result.settings.bounds,
+                    statistics: nullness.solverStatistics ?? null,
+                    breakdown: nullness.solverBreakdown,
                 } } : {}),
             },
         };
@@ -66,21 +85,23 @@ export class ReportGenerator {
     }
 
     private compactJson(result: ProjectAnalysisResult): object {
+        const resource = result.resourceAnalysis;
+        const listener = result.listenerAnalysis;
+        const nullness = result.nullness;
         return {
-            schemaVersion: result.schemaVersion, analysisKind: result.analysisKind,
+            schemaVersion: 6, analysisKind: result.analysisKind,
             status: result.status, project: result.project,
-            summary: {
-                nullDereferences: result.summary.nullDereferences,
-                resourceLeaks: result.resourceAnalysis.diagnostics.length,
-                ...(result.listenerAnalysis ? { listenerLeaks: result.listenerAnalysis.diagnostics.length } : {}),
-            },
-            nullness: {
-                enabled: result.nullness.enabled, success: result.nullness.success,
-                diagnostics: result.nullness.diagnostics,
-                ...(result.nullness.error ? { error: result.nullness.error } : {}),
-            },
-            resourceAnalysis: compactObligationModule(result.resourceAnalysis),
-            ...(result.listenerAnalysis ? { listenerAnalysis: compactObligationModule(result.listenerAnalysis) } : {}),
+            ...(nullness.enabled ? { nullness: {
+                enabled: true, success: nullness.success,
+                diagnosticCount: nullness.diagnostics.length, diagnostics: nullness.diagnostics,
+                ...(nullness.error ? { error: nullness.error } : {}),
+            } } : {}),
+            ...(resource.enabled ? { resourceAnalysis: {
+                ...compactObligationModule(resource), diagnosticCount: resource.diagnostics.length,
+            } } : {}),
+            ...(listener?.enabled ? { listenerAnalysis: {
+                ...compactObligationModule(listener), diagnosticCount: listener.diagnostics.length,
+            } } : {}),
             duration: { total: result.duration.total }, warnings: result.warnings, errors: result.errors,
         };
     }
@@ -88,30 +109,31 @@ export class ReportGenerator {
     private lines(result: ProjectAnalysisResult, options: ReportOptions, markdown = false): string[] {
         const heading = (title: string): string => markdown ? `## ${title}` : `【${title}】`;
         const resource = result.resourceAnalysis;
-        const count = (enabled: boolean, success: boolean, value: number): string | number =>
-            !enabled ? '未启用' : !success ? '失败' : value;
         const lines = [markdown ? `# ${options.title ?? 'ArkLifeguard HarmonyOS 静态分析报告'}`
             : options.title ?? 'ArkLifeguard HarmonyOS 静态分析报告', '',
             `项目: ${result.project.name}`, `路径: ${result.project.path}`, `状态: ${result.status}`,
-            `时间: ${result.project.analyzedAt}`, '', heading('结果摘要'), '',
-            `空指针报告: ${count(result.nullness.enabled, result.nullness.success, result.nullness.diagnostics.length)}`,
-            `资源泄漏报告: ${count(resource.enabled, resource.success, resource.diagnostics.length)}`,
-            `总耗时: ${result.duration.total}ms`, '', heading('资源泄漏诊断'), ''];
-        if (!resource.enabled) lines.push('未启用资源泄漏分析。');
-        else if (!resource.success) lines.push(`分析失败：${resource.error ?? '未知错误'}`);
-        else if (!resource.diagnostics.length) lines.push('未检出资源泄漏候选问题。');
-        else for (const item of resource.diagnostics) {
-            lines.push(`- ${item.ruleId}：${item.reason}${item.asyncLeak ? '（异步分析）' : ''}`,
-                `  创建：${this.locationText(item.allocation)}`, `  边界：${this.locationText(item.boundary)}`);
-            for (const event of item.evidence.slice(1, -1)) lines.push(`  关键节点：${this.locationText(event)}`);
+            `时间: ${result.project.analyzedAt}`, `总耗时: ${result.duration.total}ms`];
+        if (resource.enabled) {
+            lines.push('', heading('资源泄漏诊断'), '');
+            if (!resource.success) lines.push(`分析失败：${resource.error ?? '未知错误'}`);
+            else if (!resource.diagnostics.length) lines.push('未检出资源泄漏候选问题。');
+            else lines.push(`候选诊断：${resource.diagnostics.length}。`);
+            for (const item of resource.diagnostics) {
+                lines.push(`- ${item.ruleId}：${item.reason}${item.asyncLeak ? '（异步分析）' : ''}`,
+                    `  创建：${this.locationText(item.allocation)}`, `  边界：${this.locationText(item.boundary)}`);
+                for (const event of item.evidence.slice(1, -1)) lines.push(`  关键节点：${this.locationText(event)}`);
+            }
         }
-        lines.push(...this.listenerLines(result, markdown), '', heading('空指针诊断'), '');
-        if (!result.nullness.enabled) lines.push('未启用空指针分析。');
-        else if (!result.nullness.success) lines.push(`分析失败：${result.nullness.error ?? '未知错误'}`);
-        else if (!result.nullness.diagnostics.length) lines.push('未检出空指针候选问题。');
-        else for (const item of result.nullness.diagnostics) lines.push(`- ${item.description}（${item.confidence}）`,
-            `  位置：${this.locationText(item.dereference)}`, `  来源：${this.locationText(item.source)}`,
-            `  访问路径：${item.accessPath}（${item.nullness}）`);
+        lines.push(...this.listenerLines(result, markdown));
+        if (result.nullness.enabled) {
+            lines.push('', heading('空指针诊断'), '');
+            if (!result.nullness.success) lines.push(`分析失败：${result.nullness.error ?? '未知错误'}`);
+            else if (!result.nullness.diagnostics.length) lines.push('未检出空指针候选问题。');
+            else lines.push(`候选诊断：${result.nullness.diagnostics.length}。`);
+            for (const item of result.nullness.diagnostics) lines.push(`- ${item.description}（${item.confidence}）`,
+                `  位置：${this.locationText(item.dereference)}`, `  来源：${this.locationText(item.source)}`,
+                `  访问路径：${item.accessPath}（${item.nullness}）`);
+        }
         if (result.warnings.length) lines.push('', heading('警告'), '', ...result.warnings);
         if (result.errors.length) lines.push('', heading('错误'), '', ...result.errors);
         return lines;
@@ -132,9 +154,8 @@ export class ReportGenerator {
 
     private listenerLines(result: ProjectAnalysisResult, markdown: boolean): string[] {
         const listener = result.listenerAnalysis;
-        if (!listener) return [];
+        if (!listener?.enabled) return [];
         const lines = ['', markdown ? '## Listener 注册清理' : '【Listener 注册清理】', ''];
-        if (!listener.enabled) return [...lines, '未启用。'];
         if (!listener.success) lines.push(`分析未完成：${listener.error ?? '未知错误'}`);
         else lines.push(`未解除注册候选：${listener.diagnostics.length}。`);
         for (const item of listener.diagnostics) lines.push(

@@ -47,7 +47,7 @@ ResourceRunner(scene, rules?, collectStatistics?) 与 ListenerRunner(scene, rule
 
 资源和 listener 沿用可达匹配清理合同；调用事实深度为 4。成功不代表无限调用、所有异步时序或所有平台 API 已完整覆盖。当前 DummyMain 的调度精度限制见[生命周期](analysis/lifecycle.md)。
 
-主报告 schema 为 5，analysisKind 为 arklifeguard；resourceAnalysis / listenerAnalysis 分别输出 diagnostics，摘要为 resourceLeaks / listenerLeaks。各模块显式输出 enabled/status/success/error 与覆盖。主报告省略 IFDS 统计；完整 API 和 schema 2 的 --ifds-stats 旁路报告分别保留资源/listener 统计。生命周期报告仍有独立 schema。
+单项目 CLI 的 JSON 报告使用 `schemaVersion: 6`。启用的检查分别写入 `nullness`、`resourceAnalysis` 或 `listenerAnalysis`，各自包含 `diagnosticCount` 和 `diagnostics`。开启 `--report-details` 后，同一文件追加 `details.lifecycle` 和 `details.ifds`。覆盖明细可从完整分析 API 或批量评测的详细报告获取。
 
 ## 清理义务改进方案（待实现）
 
