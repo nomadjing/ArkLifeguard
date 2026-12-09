@@ -14,10 +14,8 @@ import {
 import { ProjectAnalysisOptions, ProjectAnalyzer } from '../application';
 import { analysisDefaults, defaultSdkRoot } from '../analysis/AnalysisDefaults';
 import {
-    LifecycleReportGenerator,
     ReportFormat,
     ReportGenerator,
-    SolverStatisticsReportGenerator,
 } from '../report';
 
 const VERSION = '0.1.0';
@@ -25,7 +23,7 @@ const NAME = 'arklifeguard';
 
 interface AnalyzeCliOptions {
     output?: string;
-    format: ReportFormat;
+    format?: ReportFormat;
     sdkRoot?: string;
     sdk: string[];
     inferTypes: boolean;
@@ -36,8 +34,7 @@ interface AnalyzeCliOptions {
     listenerRules?: string;
     maxAccessPathLength: number;
     maxPropagationDepth: number;
-    lifecycleReport?: string;
-    ifdsStats: boolean | string;
+    reportDetails: boolean;
     ifdsProgress?: string;
     title?: string;
     verbose: boolean;
@@ -58,7 +55,7 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
         .argument('<project-path>', 'HarmonyOS project directory')
         .option('-o, --output <path>', 'write the report to a file', analysisDefaults.output ?? undefined)
         .addOption(new Option('-f, --format <format>', 'report format')
-            .choices(['json', 'text', 'html', 'markdown']).default('text'))
+            .choices(['json', 'text', 'html', 'markdown']))
         .option('--sdk-root <path>', `SDK root containing openharmony/ets and/or hms/ets (default: ${defaultSdkRoot})`)
         .option('--sdk <path>', 'ETS SDK directory; repeatable', collect, [])
         .option('--no-infer-types', 'skip ArkAnalyzer type inference')
@@ -74,19 +71,14 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
             analysisDefaults.nullness.maxAccessPathLength)
         .option('--max-propagation-depth <n>', 'maximum nullness fact propagation depth', positiveInteger,
             analysisDefaults.nullness.maxPropagationDepth)
-        .option('--lifecycle-report <path>', 'write lifecycle modeling details to a separate JSON report')
-        .option('--ifds-stats [path]', 'collect resource/listener IFDS statistics and write a separate JSON report',
-            analysisDefaults.ifdsStats)
-        .option('--no-ifds-stats', 'disable resource/listener IFDS statistics')
+        .option('--report-details', 'include lifecycle and IFDS statistics in the report (default path: out/report.json)',
+            analysisDefaults.reportDetails)
         .option('--ifds-progress <prefix>', 'write live resource/listener solver snapshots with this path prefix')
         .option('--title <title>', 'custom report title')
         .option('-v, --verbose', 'show lifecycle analysis logs', analysisDefaults.verbose)
         .option('--no-verbose', 'hide lifecycle analysis logs')
         .action(async (projectPath: string, options: AnalyzeCliOptions) => {
             try {
-                const statisticsPath = options.ifdsStats
-                    ? path.resolve(typeof options.ifdsStats === 'string' ? options.ifdsStats : analysisDefaults.ifdsStatsOutput)
-                    : undefined;
                 const selectedChecks = new Set(options.checks);
                 const runNullness = selectedChecks.has('nullness');
                 const runResourceAnalysis = selectedChecks.has('resource');
@@ -103,30 +95,25 @@ export async function runCLI(argv: string[] = process.argv): Promise<number> {
                     ...(options.listenerRules ? { listenerRulesConfigPath: path.resolve(options.listenerRules) } : {}),
                     maxAccessPathLength: options.maxAccessPathLength,
                     maxPropagationDepth: options.maxPropagationDepth,
-                    collectSolverStatistics: statisticsPath !== undefined,
+                    collectSolverStatistics: options.reportDetails,
                     solverProgressPath: options.ifdsProgress ? path.resolve(options.ifdsProgress) : undefined,
                     verbose: options.verbose,
                 };
                 const result = await new ProjectAnalyzer(analysisOptions).analyze(projectPath);
-                const outputPath = options.output ? path.resolve(options.output) : undefined;
+                const format = options.format ?? (options.reportDetails ? 'json' : 'text');
+                const extension = format === 'markdown' ? 'md' : format === 'text' ? 'txt' : format;
+                const output = options.output ?? (options.reportDetails ? `out/report.${extension}` : undefined);
+                const outputPath = output ? path.resolve(output) : undefined;
                 const report = new ReportGenerator().generate(result, {
-                    format: options.format,
+                    format,
                     outputPath,
                     title: options.title,
+                    details: options.reportDetails,
                 });
                 if (outputPath) {
                     console.log(`Report written to: ${outputPath}`);
                 } else {
                     console.log(report);
-                }
-                if (options.lifecycleReport) {
-                    const lifecyclePath = path.resolve(options.lifecycleReport);
-                    new LifecycleReportGenerator().generate(result, lifecyclePath);
-                    console.log(`Lifecycle modeling report written to: ${lifecyclePath}`);
-                }
-                if (statisticsPath) {
-                    new SolverStatisticsReportGenerator().generate(result, statisticsPath);
-                    console.log(`IFDS statistics report written to: ${statisticsPath}`);
                 }
                 if (result.status !== 'success') exitCode = 2;
             } catch (error) {

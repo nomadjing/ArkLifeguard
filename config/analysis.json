@@ -2,8 +2,7 @@
   "verbose": false,
   "sdkRoot": "sdk/default",
   "output": null,
-  "ifdsStats": false,
-  "ifdsStatsOutput": "out/ifds-stats.json",
+  "reportDetails": false,
   "obligations": {
     "maxCallDepth": 4
   },

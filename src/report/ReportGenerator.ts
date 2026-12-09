@@ -1,23 +1,68 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProjectAnalysisResult } from '../application';
+import { LifecycleReportGenerator } from './LifecycleReportGenerator';
+import { SolverStatisticsReportGenerator } from './SolverStatisticsReportGenerator';
 
 export type ReportFormat = 'json' | 'text' | 'html' | 'markdown';
-export interface ReportOptions { format: ReportFormat; outputPath?: string; title?: string }
+export interface ReportOptions { format: ReportFormat; outputPath?: string; title?: string; details?: boolean }
 
-/** Serializes independent module results; solver metrics belong to the statistics report. */
+function visibleFilePath(filePath?: string): string | undefined {
+    return filePath?.startsWith('[synthetic] ') ? '[synthetic]' : filePath;
+}
+
+export function compactObligationModule(module: ProjectAnalysisResult['resourceAnalysis']) {
+    const location = (item: { filePath: string; line: number; col: number }) => ({
+        ...item, filePath: visibleFilePath(item.filePath) ?? item.filePath,
+    });
+    return {
+        enabled: module.enabled,
+        status: module.status,
+        success: module.success,
+        diagnostics: module.diagnostics.map(item => ({
+            ...item, allocation: location(item.allocation), boundary: location(item.boundary),
+            evidence: item.evidence.map(location),
+            ...(item.skippedCleanup ? { skippedCleanup: location(item.skippedCleanup) } : {}),
+        })),
+        ...(module.error ? { error: module.error } : {}),
+    };
+}
+
+/** Serializes diagnostics and optional research details in one report. */
 export class ReportGenerator {
     generate(result: ProjectAnalysisResult, options: ReportOptions): string {
+        const details = options.details ? this.details(result) : undefined;
         const content = options.format === 'json'
-            ? JSON.stringify(this.compactJson(result), null, 2)
-            : options.format === 'html' ? this.html(result, options)
-                : this.lines(result, options, options.format === 'markdown').join('\n');
+            ? JSON.stringify({ ...this.compactJson(result), ...(details ? { details } : {}) }, null, 2)
+            : options.format === 'html' ? this.html(result, options, details)
+                : this.lines(result, options, options.format === 'markdown').join('\n') +
+                    (details ? this.textDetails(details, options.format === 'markdown') : '');
         if (options.outputPath) {
             const output = path.resolve(options.outputPath);
             fs.mkdirSync(path.dirname(output), { recursive: true });
             fs.writeFileSync(output, content, 'utf8');
         }
         return content;
+    }
+
+    private details(result: ProjectAnalysisResult) {
+        return {
+            settings: result.settings,
+            lifecycle: new LifecycleReportGenerator().build(result),
+            ifds: {
+                ...new SolverStatisticsReportGenerator().build(result),
+                ...(result.nullness.solverStatistics ? { nullness: {
+                    statistics: result.nullness.solverStatistics,
+                    breakdown: result.nullness.solverBreakdown,
+                } } : {}),
+            },
+        };
+    }
+
+    private textDetails(details: object, markdown: boolean): string {
+        const json = JSON.stringify(details, null, 2);
+        return markdown ? ['', '', '## 报告细节', '', '```json', json, '```'].join('\n')
+            : `\n\n【报告细节】\n\n${json}`;
     }
 
     private compactJson(result: ProjectAnalysisResult): object {
@@ -34,8 +79,8 @@ export class ReportGenerator {
                 diagnostics: result.nullness.diagnostics,
                 ...(result.nullness.error ? { error: result.nullness.error } : {}),
             },
-            resourceAnalysis: this.compactObligationModule(result.resourceAnalysis),
-            ...(result.listenerAnalysis ? { listenerAnalysis: this.compactObligationModule(result.listenerAnalysis) } : {}),
+            resourceAnalysis: compactObligationModule(result.resourceAnalysis),
+            ...(result.listenerAnalysis ? { listenerAnalysis: compactObligationModule(result.listenerAnalysis) } : {}),
             duration: { total: result.duration.total }, warnings: result.warnings, errors: result.errors,
         };
     }
@@ -72,26 +117,17 @@ export class ReportGenerator {
         return lines;
     }
 
-    private html(result: ProjectAnalysisResult, options: ReportOptions): string {
+    private html(result: ProjectAnalysisResult, options: ReportOptions, details?: object): string {
         const title = this.escape(options.title ?? 'ArkLifeguard HarmonyOS 静态分析报告');
         const lines = this.lines(result, options);
         const body = lines.slice(1).filter(Boolean).map(line =>
             /^【.+】$/.test(line) ? `<h2>${this.escape(line.slice(1, -1))}</h2>`
-                : `<p>${this.escape(line)}</p>`).join('\n');
+                : `<p>${this.escape(line)}</p>`).join('\n') +
+            (details ? `<h2>报告细节</h2><pre>${this.escape(JSON.stringify(details, null, 2))}</pre>` : '');
         return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title>
 <style>body{font:14px/1.6 system-ui,sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#202124}h1,h2{color:#16324f}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 </head><body><h1>${title}</h1>${body}</body></html>`;
-    }
-
-    private compactObligationModule(module: ProjectAnalysisResult['resourceAnalysis']): object {
-        return {
-            enabled: module.enabled,
-            status: module.status,
-            success: module.success,
-            diagnostics: module.diagnostics,
-            ...(module.error ? { error: module.error } : {}),
-        };
     }
 
     private listenerLines(result: ProjectAnalysisResult, markdown: boolean): string[] {
@@ -108,7 +144,7 @@ export class ReportGenerator {
     }
 
     private locationText(location: { relativePath?: string; filePath?: string; line: number; col: number }): string {
-        return `${location.relativePath ?? location.filePath ?? 'unknown'}:${location.line}:${location.col}`;
+        return `${location.relativePath ?? visibleFilePath(location.filePath) ?? 'unknown'}:${location.line}:${location.col}`;
     }
     private escape(value: unknown): string {
         return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')

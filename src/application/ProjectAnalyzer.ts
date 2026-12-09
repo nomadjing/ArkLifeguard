@@ -20,6 +20,7 @@ import {
 import {
     NULLNESS_LIFECYCLE_ORDER,
     NullnessAnalysisRunner,
+    type NullnessAnalysisResult,
 } from '../analysis/nullness/NullnessAnalysisRunner';
 import { ResourceRunner } from '../analysis/resourceleak';
 import type { ResourceAnalysisResult, ResourceRule } from '../analysis/resourceleak';
@@ -120,6 +121,8 @@ export interface ProjectAnalysisResult {
         reachedStatements: number;
         reachedFacts: number;
         error?: string;
+        solverStatistics?: NullnessAnalysisResult['solverStatistics'];
+        solverBreakdown?: NullnessAnalysisResult['solverBreakdown'];
     };
     resourceAnalysis: ResourceAnalysisResult;
     listenerAnalysis?: ResourceAnalysisResult;
@@ -295,6 +298,7 @@ export class ProjectAnalyzer {
         const nullnessStart = Date.now();
         const nullnessResult = this.options.runNullness
             ? new NullnessAnalysisRunner(scene, {
+                collectSolverStatistics: this.options.collectSolverStatistics,
                 problem: {
                     maxAccessPathLength: this.options.maxAccessPathLength,
                     maxPropagationDepth: this.options.maxPropagationDepth,
@@ -387,6 +391,8 @@ export class ProjectAnalyzer {
                 reachedStatements,
                 reachedFacts,
                 ...(nullnessResult?.error ? { error: nullnessResult.error } : {}),
+                ...(nullnessResult?.solverStatistics ? { solverStatistics: nullnessResult.solverStatistics } : {}),
+                ...(nullnessResult?.solverBreakdown ? { solverBreakdown: nullnessResult.solverBreakdown } : {}),
             },
             resourceAnalysis: resourceResult,
             listenerAnalysis: listenerResult,

@@ -34,7 +34,7 @@ interface Options {
     projects: string[];
     outputPath?: string;
     timeoutMs: number;
-    collectSolverStatistics: boolean;
+    reportDetails: boolean;
     lifecycleRootOnly: boolean;
     maxAccessPathLength: number;
     maxPropagationDepth: number;
@@ -134,7 +134,7 @@ function help(): void {
         '  --real-apps-root <path>   HarmonyRealApps directory containing meta.json',
         '  --sdk-root <path>         SDK root containing openharmony/ets and hms/ets',
         '  --timeout-ms <n>          Per-project timeout; default: 600000',
-        '  --ifds-stats              Collect IFDS solver time and counters',
+        '  --report-details         Include lifecycle, analysis bounds and IFDS statistics',
         '  --lifecycle-root-only     Disable module-initializer/framework-sink roots',
         `  --max-access-path-length <n> Maximum tracked field depth; default: ${analysisDefaults.nullness.maxAccessPathLength}`,
         `  --max-propagation-depth <n> Maximum fact propagation depth; default: ${analysisDefaults.nullness.maxPropagationDepth}`,
@@ -173,7 +173,7 @@ function parseArgs(args: string[]): Options {
     const projects: string[] = [];
     let outputPath: string | undefined;
     let timeoutMs = 600_000;
-    let collectSolverStatistics = false;
+    let reportDetails: boolean = analysisDefaults.reportDetails;
     let lifecycleRootOnly = false;
     let maxAccessPathLength = analysisDefaults.nullness.maxAccessPathLength;
     // Real projects can contain recursive framework/task call chains. A bound of
@@ -244,8 +244,8 @@ function parseArgs(args: string[]): Options {
             timeoutMs = parsePositiveInteger(arg.slice('--timeout-ms='.length), '--timeout-ms');
             continue;
         }
-        if (arg === '--ifds-stats') {
-            collectSolverStatistics = true;
+        if (arg === '--report-details') {
+            reportDetails = true;
             continue;
         }
         if (arg === '--lifecycle-root-only') {
@@ -299,9 +299,9 @@ function parseArgs(args: string[]): Options {
         realAppsRoot,
         sdkRoot: resolvedSdkRoot,
         projects,
-        outputPath,
+        outputPath: outputPath ?? (reportDetails ? path.resolve('out/nullness-real-apps.json') : undefined),
         timeoutMs,
-        collectSolverStatistics,
+        reportDetails,
         lifecycleRootOnly,
         maxAccessPathLength,
         maxPropagationDepth,
@@ -406,7 +406,7 @@ function analyzeProject(
 
         const analysisStart = Date.now();
         const result = new NullnessAnalysisRunner(scene, {
-            collectSolverStatistics: options.collectSolverStatistics,
+            collectSolverStatistics: options.reportDetails,
             analyzeModuleInitializers: !options.lifecycleRootOnly,
             problem: {
                 maxAccessPathLength: options.maxAccessPathLength,
@@ -458,6 +458,25 @@ function writeJsonAtomic(outputPath: string, value: unknown): void {
     const temporaryPath = `${outputPath}.tmp-${process.pid}`;
     fs.writeFileSync(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
     fs.renameSync(temporaryPath, outputPath);
+}
+
+function reportView(report: RealAppsReport, options: Options) {
+    if (options.reportDetails) return report;
+    const { schemaVersion, analysisKind, updatedAt, completed, summary, projects } = report;
+    return {
+        schemaVersion, analysisKind, updatedAt, completed,
+        summary: {
+            selectedProjects: summary.selectedProjects, completedProjects: summary.completedProjects,
+            successfulProjects: summary.successfulProjects, failedProjects: summary.failedProjects,
+            timedOutProjects: summary.timedOutProjects, projectsWithDiagnostics: summary.projectsWithDiagnostics,
+            diagnosticCount: summary.diagnosticCount, averageTotalTimeMs: summary.averageTotalTimeMs,
+        },
+        projects: projects.map(project => ({
+            name: project.name, status: project.status, totalTimeMs: project.totalTimeMs,
+            ...(project.error ? { error: project.error.split(/\r?\n/)[0] } : {}),
+            diagnosticCount: project.diagnosticCount, diagnostics: project.diagnostics,
+        })),
+    };
 }
 
 function average(values: number[]): number {
@@ -527,7 +546,7 @@ function createReport(
             lifecycleModel: 'flat',
             sdkRoot: options.sdkRoot,
             timeoutMs: options.timeoutMs,
-            collectSolverStatistics: options.collectSolverStatistics,
+            collectSolverStatistics: options.reportDetails,
             lifecycleRootOnly: options.lifecycleRootOnly,
             maxAccessPathLength: options.maxAccessPathLength,
             maxPropagationDepth: options.maxPropagationDepth,
@@ -614,8 +633,8 @@ function runParent(options: Options): void {
     const report = createReport(options, selected);
     console.log(
         `Nullness real-project evaluation: projects=${selected.length}, ` +
-        `model=flat, sdk=${options.sdkRoot}, ` +
-        `root=${options.lifecycleRootOnly ? 'lifecycle-only' : 'all'}, ` +
+        (options.reportDetails ? `model=flat, sdk=${options.sdkRoot}, ` +
+            `root=${options.lifecycleRootOnly ? 'lifecycle-only' : 'all'}, ` : '') +
         `timeout=${options.timeoutMs}ms`
     );
 
@@ -636,7 +655,7 @@ function runParent(options: Options): void {
                 '--sdk-root', options.sdkRoot,
                 '--max-access-path-length', String(options.maxAccessPathLength),
                 '--max-propagation-depth', String(options.maxPropagationDepth),
-                ...(options.collectSolverStatistics ? ['--ifds-stats'] : []),
+                ...(options.reportDetails ? ['--report-details'] : []),
                 ...(options.lifecycleRootOnly ? ['--lifecycle-root-only'] : []),
             ],
             {
@@ -674,16 +693,14 @@ function runParent(options: Options): void {
         report.projects.push(record);
         updateSummary(report);
         if (options.outputPath) {
-            writeJsonAtomic(options.outputPath, report);
+            writeJsonAtomic(options.outputPath, reportView(report, options));
         }
         console.log(
             `  ${record.status.toUpperCase()} diagnostics=${record.diagnosticCount} ` +
-            `time=${record.totalTimeMs}ms analysis=${record.analysisTimeMs}ms ` +
-            `ifds=${record.solverStatistics?.solveTimeMs ?? 'n/a'}ms ` +
-            `lifecycle=${record.solverBreakdown?.lifecycle?.solveTimeMs ?? 'n/a'}ms ` +
-            `supplemental=${record.solverBreakdown?.supplemental?.solveTimeMs ?? 0}ms ` +
-            `cfg=${record.lifecycleModelStatistics?.blocks ?? 'n/a'}/` +
-            `${record.lifecycleModelStatistics?.edges ?? 'n/a'}`
+            `time=${record.totalTimeMs}ms` +
+            (options.reportDetails ? ` analysis=${record.analysisTimeMs}ms ` +
+                `cfg=${record.lifecycleModelStatistics?.blocks ?? 'n/a'}/${record.lifecycleModelStatistics?.edges ?? 'n/a'} ` +
+                `ifds=${record.solverStatistics?.solveTimeMs ?? 'n/a'}ms` : '')
         );
         if (record.error) {
             console.log(`  error: ${record.error.split(/\r?\n/)[0]}`);
@@ -693,11 +710,11 @@ function runParent(options: Options): void {
     report.completed = true;
     updateSummary(report);
     if (options.outputPath) {
-        writeJsonAtomic(options.outputPath, report);
+        writeJsonAtomic(options.outputPath, reportView(report, options));
         console.log(`Report written to: ${options.outputPath}`);
     }
     console.log('Nullness real-project summary:');
-    console.log(JSON.stringify(report.summary, null, 2));
+    console.log(JSON.stringify(reportView(report, options).summary, null, 2));
     if (report.summary.failedProjects > 0 || report.summary.timedOutProjects > 0) {
         process.exitCode = 1;
     }

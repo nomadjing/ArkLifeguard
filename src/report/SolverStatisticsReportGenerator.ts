@@ -24,15 +24,18 @@ export interface SolverStatisticsReport {
 
 /** Writes developer-only IFDS aggregate statistics separately from user reports. */
 export class SolverStatisticsReportGenerator {
-    generate(result: ProjectAnalysisResult, outputPath?: string): string {
-        const report: SolverStatisticsReport = {
+    build(result: ProjectAnalysisResult): SolverStatisticsReport {
+        return {
             schemaVersion: 2,
             reportKind: 'ifds-solver-statistics',
             project: result.project,
             ...(result.listenerAnalysis ? { listenerAnalysis: this.moduleStatistics(result.listenerAnalysis) } : {}),
             resourceAnalysis: this.moduleStatistics(result.resourceAnalysis),
         };
-        const content = JSON.stringify(report, null, 2);
+    }
+
+    generate(result: ProjectAnalysisResult, outputPath?: string): string {
+        const content = JSON.stringify(this.build(result), null, 2);
         if (outputPath) {
             const resolved = path.resolve(outputPath);
             fs.mkdirSync(path.dirname(resolved), { recursive: true });

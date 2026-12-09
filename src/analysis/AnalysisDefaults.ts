@@ -40,8 +40,7 @@ export const analysisDefaults = {
     sdkRoot: readPath(config.sdkRoot, 'sdkRoot'),
     verbose: readBoolean(config.verbose, 'verbose'),
     output: config.output == null ? null : readPath(config.output, 'output'),
-    ifdsStats: readBoolean(config.ifdsStats, 'ifdsStats'),
-    ifdsStatsOutput: readPath(config.ifdsStatsOutput, 'ifdsStatsOutput'),
+    reportDetails: readBoolean(config.reportDetails, 'reportDetails'),
     obligations: {
         maxCallDepth: readPositiveInteger(obligations.maxCallDepth, 'obligations.maxCallDepth'),
     },

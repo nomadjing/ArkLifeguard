@@ -18,6 +18,8 @@ import {
 import { analysisDefaults } from '../src/analysis/AnalysisDefaults';
 import type { IFDSSolverStatistics } from '../src/ifds';
 import type { LifecycleModelStatistics } from '../src/lifecycle';
+import { compactObligationModule } from '../src/report/ReportGenerator';
+import { DEFAULT_LISTENER_DEFINITIONS } from '../src/analysis/listener';
 import { DEFAULT_RESOURCE_DEFINITIONS, type ResourceAnalysisResult } from '../src/analysis/resourceleak';
 
 type ProjectStatus = 'success' | 'failed' | 'timeout';
@@ -39,7 +41,7 @@ interface Options {
     projects: string[];
     outputPath?: string;
     timeoutMs: number;
-    collectSolverStatistics: boolean;
+    reportDetails: boolean;
     limit?: number;
     listOnly: boolean;
     workerProject?: string;
@@ -127,7 +129,7 @@ interface RealAppsReport {
         };
     };
     projects: ProjectResult[];
-    provenance: {
+    provenance?: {
         implementationSha256: string;
         arkanalyzerVersion: string;
         nodeVersion: string;
@@ -160,12 +162,16 @@ function sourceSnapshot(root: string): { sourceSha256: string; files: number } {
     return { sourceSha256: hash.digest('hex'), files: files.length };
 }
 
-function provenance(options: Options): RealAppsReport['provenance'] {
-    const modules = new Set(DEFAULT_RESOURCE_DEFINITIONS.flatMap(rule =>
-        [...rule.allocators, ...rule.releasers].map(api => api.module)));
-    const sdkRuleFiles = [...modules].sort().flatMap(module => {
-        const filename = path.join(options.sdkRoot, 'openharmony/ets/api', `${module}.d.ts`);
-        return fs.existsSync(filename) ? [{ path: filename,
+function provenance(options: Options): NonNullable<RealAppsReport['provenance']> {
+    const declarations = options.analysis === 'listener'
+        ? DEFAULT_LISTENER_DEFINITIONS.flatMap(rule => rule.files)
+        : DEFAULT_RESOURCE_DEFINITIONS.flatMap(rule =>
+            [...rule.allocators, ...rule.releasers].map(api => `${api.module}.d.ts`));
+    const sdkRuleFiles = [...new Set(declarations)].sort().flatMap(declaration => {
+        const apiRoot = path.join(options.sdkRoot, 'openharmony/ets/api');
+        const filename = [path.join(apiRoot, declaration), path.join(apiRoot, '@internal/full', declaration)]
+            .find(candidate => fs.existsSync(candidate));
+        return filename ? [{ path: filename,
             sha256: createHash('sha256').update(fs.readFileSync(filename)).digest('hex') }] : [];
     });
     return {
@@ -192,7 +198,7 @@ function help(): void {
         '  --real-apps-root <path>     HarmonyRealApps directory containing meta.json',
         '  --sdk-root <path>           SDK root containing openharmony/ets and hms/ets',
         '  --timeout-ms <n>            Hard per-project timeout; default: 600000',
-        '  --ifds-stats                Collect aggregate IFDS solver statistics',
+        '  --report-details           Include lifecycle, SDK provenance, coverage and IFDS statistics',
         '  --list                      List projects without analyzing',
         '  -h, --help                  Show this help',
         '',
@@ -223,7 +229,7 @@ function parseArgs(args: string[]): Options {
     const projects: string[] = [];
     let outputPath: string | undefined;
     let timeoutMs = 600_000;
-    let collectSolverStatistics = false;
+    let reportDetails: boolean = analysisDefaults.reportDetails;
     let limit: number | undefined;
     let listOnly = false;
     let workerProject: string | undefined;
@@ -275,8 +281,8 @@ function parseArgs(args: string[]): Options {
             timeoutMs = positiveInteger(consume(arg), arg);
         } else if (arg.startsWith('--timeout-ms=')) {
             timeoutMs = positiveInteger(arg.slice('--timeout-ms='.length), '--timeout-ms');
-        } else if (arg === '--ifds-stats') {
-            collectSolverStatistics = true;
+        } else if (arg === '--report-details') {
+            reportDetails = true;
         } else if (arg === '--list') {
             listOnly = true;
         } else if (arg === '--worker-project') {
@@ -294,9 +300,9 @@ function parseArgs(args: string[]): Options {
         sdkRoot: sdkRoot ?? path.resolve(realAppsRoot, '..', analysisDefaults.sdkRoot),
         analysis,
         projects,
-        outputPath,
+        outputPath: outputPath ?? (reportDetails ? path.resolve(`out/${analysis}-real-apps.json`) : undefined),
         timeoutMs,
-        collectSolverStatistics,
+        reportDetails,
         limit,
         listOnly,
         workerProject,
@@ -355,14 +361,16 @@ async function analyzeProject(metadata: ProjectMetadata, options: Options): Prom
     const projectPath = path.resolve(options.realAppsRoot, metadata.path);
     const start = Date.now();
     try {
-        record.input = { metadataCommit: metadata.resolvedCommit, ...sourceSnapshot(projectPath) };
+        if (options.reportDetails) {
+            record.input = { metadataCommit: metadata.resolvedCommit, ...sourceSnapshot(projectPath) };
+        }
         const result = await new ProjectAnalyzer({
             sdkRoot: options.sdkRoot,
             runNullness: false,
             runResourceAnalysis: options.analysis === 'resource',
             runListenerAnalysis: options.analysis === 'listener',
             analyzeNavigation: false,
-            collectSolverStatistics: options.collectSolverStatistics,
+            collectSolverStatistics: options.reportDetails,
         }).analyze(projectPath);
         record.projectFiles = result.summary.projectFiles;
         record.classes = result.summary.classes;
@@ -416,6 +424,34 @@ function writeJsonAtomic(outputPath: string, value: unknown): void {
     const temporary = `${outputPath}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
     fs.renameSync(temporary, outputPath);
+}
+
+function reportView(report: RealAppsReport, options: Options) {
+    if (options.reportDetails) return report;
+    const { schemaVersion, analysisKind, updatedAt, completed, summary, projects } = report;
+    const listener = analysisKind === 'listener-leak';
+    return {
+        schemaVersion, analysisKind, updatedAt, completed,
+        summary: {
+            selectedProjects: summary.selectedProjects, completedProjects: summary.completedProjects,
+            successfulProjects: summary.successfulProjects, failedProjects: summary.failedProjects,
+            timedOutProjects: summary.timedOutProjects, projectsWithCandidates: summary.projectsWithCandidates,
+            averageTotalTimeMs: summary.averageTotalTimeMs,
+            ...(listener ? {
+                listenerLeakCount: summary.listenerLeakCount, unknownRegistrationCount: summary.unknownRegistrationCount,
+            } : { resourceLeakCount: summary.resourceLeakCount, unknownOwnershipCount: summary.unknownOwnershipCount }),
+        },
+        projects: projects.map(project => {
+            const module = listener ? project.listenerAnalysis : project.resourceAnalysis;
+            return {
+                name: project.name, status: project.status, totalTimeMs: project.totalTimeMs,
+                ...(project.error ? { error: project.error.split(/\r?\n/)[0] } : {}),
+                ...(listener ? { listenerLeakCount: project.listenerLeakCount ?? 0 }
+                    : { resourceLeakCount: project.resourceLeakCount }),
+                ...(module ? { [listener ? 'listenerAnalysis' : 'resourceAnalysis']: compactObligationModule(module) } : {}),
+            };
+        }),
+    };
 }
 
 function emptySummary(selectedProjects: number): RealAppsReport['summary'] {
@@ -556,15 +592,15 @@ async function main(): Promise<void> {
             lifecycleModel: 'flat',
             sdkRoot: options.sdkRoot,
             timeoutMs: options.timeoutMs,
-            collectSolverStatistics: options.collectSolverStatistics,
+            collectSolverStatistics: options.reportDetails,
         },
         summary: emptySummary(selected.length),
-        provenance: provenance(options),
+        ...(options.reportDetails && options.outputPath ? { provenance: provenance(options) } : {}),
         projects: [],
     };
     console.log(
         `${options.analysis === 'listener' ? 'Listener' : 'Resource'} real-project evaluation: projects=${selected.length}, ` +
-        `model=flat, sdk=${options.sdkRoot}, timeout=${options.timeoutMs}ms`
+        (options.reportDetails ? `model=flat, sdk=${options.sdkRoot}, ` : '') + `timeout=${options.timeoutMs}ms`
     );
 
     selected.forEach((item, index) => {
@@ -581,7 +617,7 @@ async function main(): Promise<void> {
             '--sdk-root', options.sdkRoot,
             '--analysis', options.analysis,
         ];
-        if (options.collectSolverStatistics) childArgs.push('--ifds-stats');
+        if (options.reportDetails) childArgs.push('--report-details');
         const child = spawnSync(process.execPath, childArgs, {
             cwd: repositoryRoot,
             encoding: 'utf8',
@@ -611,17 +647,14 @@ async function main(): Promise<void> {
         fs.rmSync(resultPath, { force: true });
         report.projects.push(record);
         updateSummary(report);
-        if (options.outputPath) writeJsonAtomic(options.outputPath, report);
+        if (options.outputPath) writeJsonAtomic(options.outputPath, reportView(report, options));
         console.log(
             `  ${record.status.toUpperCase()} candidates=${options.analysis === 'listener'
                 ? (record.listenerLeakCount ?? 0) : record.resourceLeakCount} ` +
-            `unknown=${record.unknownOwnershipCount} ` +
-            `allocators=${options.collectSolverStatistics
-                ? `${record.reachedAllocatorCalls}/${record.matchedAllocatorCalls}` : 'n/a'} time=${record.totalTimeMs}ms ` +
-            `lifecycle=${record.lifecycleModelingTimeMs}ms ` +
-            `${options.analysis === 'listener' ? 'listener' : 'resource'}=` +
-            `${options.analysis === 'listener' ? (record.listenerAnalysisTimeMs ?? 0) : record.resourceAnalysisTimeMs}ms ` +
-            `ifds=${record.solverStatistics?.solveTimeMs ?? 'n/a'}ms`
+            `unknown=${record.unknownOwnershipCount} time=${record.totalTimeMs}ms` +
+            (options.reportDetails ? ` lifecycle=${record.lifecycleModelingTimeMs}ms ` +
+                `analysis=${options.analysis === 'listener' ? (record.listenerAnalysisTimeMs ?? 0) : record.resourceAnalysisTimeMs}ms ` +
+                `ifds=${record.solverStatistics?.solveTimeMs ?? 'n/a'}ms` : '')
         );
         if (record.error) console.log(`  error: ${record.error.split(/\r?\n/)[0]}`);
     });
@@ -629,11 +662,11 @@ async function main(): Promise<void> {
     report.completed = true;
     updateSummary(report);
     if (options.outputPath) {
-        writeJsonAtomic(options.outputPath, report);
+        writeJsonAtomic(options.outputPath, reportView(report, options));
         console.log(`Report written to: ${options.outputPath}`);
     }
     console.log(`${options.analysis === 'listener' ? 'Listener' : 'Resource'} real-project summary:`);
-    console.log(JSON.stringify(report.summary, null, 2));
+    console.log(JSON.stringify(reportView(report, options).summary, null, 2));
     if (report.summary.failedProjects > 0 || report.summary.timedOutProjects > 0) {
         process.exitCode = 1;
     }

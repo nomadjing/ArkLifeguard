@@ -38,8 +38,8 @@ export interface LifecycleModelingReport {
 
 /** Writes lifecycle-modeling details separately from the user-facing report. */
 export class LifecycleReportGenerator {
-    generate(result: ProjectAnalysisResult, outputPath?: string): string {
-        const report: LifecycleModelingReport = {
+    build(result: ProjectAnalysisResult): LifecycleModelingReport {
+        return {
             schemaVersion: 2,
             reportKind: 'lifecycle-modeling-details',
             project: result.project,
@@ -66,7 +66,10 @@ export class LifecycleReportGenerator {
                 navigationAnalysis: result.duration.navigationAnalysis,
             },
         };
-        const content = JSON.stringify(report, null, 2);
+    }
+
+    generate(result: ProjectAnalysisResult, outputPath?: string): string {
+        const content = JSON.stringify(this.build(result), null, 2);
         if (outputPath) {
             const resolved = path.resolve(outputPath);
             fs.mkdirSync(path.dirname(resolved), { recursive: true });

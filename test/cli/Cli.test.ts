@@ -148,134 +148,65 @@ describe('ArkLifeguard CLI', () => {
         expect(await runCLI(['node', 'arklifeguard', 'analyze', '/not/analyzed', option, '1'])).toBe(1);
     });
 
-    it('writes IFDS statistics only when an output path is requested', async () => {
-        const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-ifds-stats-'));
-        const statisticsPath = path.join(directory, 'solver.json');
-        const code = await runCLI([
-            'node',
-            'arklifeguard',
-            'analyze',
-            fixturePath('resource', 'source-sink'),
-            '--sdk',
-            fixturePath('sdk'),
-            '--checks',
-            'resource',
-            '--format',
-            'json',
-            '--ifds-stats',
-            statisticsPath,
-        ]);
+    it.each(['--lifecycle-report', '--ifds-stats', '--no-ifds-stats'])(
+        'rejects the retired report option %s', async option => {
+            expect(await runCLI(['node', 'arklifeguard', 'analyze', '/not/analyzed', option])).toBe(1);
+        }
+    );
 
-        expect(code).toBe(0);
-        const report = JSON.parse(fs.readFileSync(statisticsPath, 'utf8'));
-        expect(report.reportKind).toBe('ifds-solver-statistics');
-        expect(report.resourceAnalysis.statistics.scheduling)
-            .toBe('two-tier-control-flow');
-        expect(report.resourceAnalysis.statistics.processedEdges).toBeGreaterThan(0);
-        expect(report.schemaVersion).toBe(2);
-        expect(report.resourceAnalysis.status).toBe('success');
-        expect(report.resourceAnalysis).not.toHaveProperty('amplification');
-        expect(report).not.toHaveProperty('abilities');
-        fs.rmSync(directory, { recursive: true, force: true });
-        output.mockRestore();
-    });
-
-    it('writes independent listener IFDS statistics for a listener-only check', async () => {
+    it('writes diagnostics, lifecycle and IFDS statistics to one default JSON report', async () => {
         const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-listener-stats-'));
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-report-details-'));
+        const previousCwd = process.cwd();
         try {
-            const statisticsPath = path.join(directory, 'solver.json');
+            process.chdir(directory);
             const code = await runCLI(['node', 'arklifeguard', 'analyze', fixturePath('resource', 'retention-app'),
-                '--sdk', fixturePath('resource', 'platform-sdk'), '--checks', 'listener',
-                '--format', 'json', '--ifds-stats', statisticsPath]);
+                '--sdk', fixturePath('resource', 'platform-sdk'), '--checks', 'listener', '--report-details']);
             expect(code).toBe(0);
-            const report = JSON.parse(fs.readFileSync(statisticsPath, 'utf8'));
-            expect(report.resourceAnalysis.enabled).toBe(false);
-            expect(report.listenerAnalysis).toMatchObject({ enabled: true, success: true, status: 'success' });
-            expect(report.listenerAnalysis.statistics.processedEdges).toBeGreaterThan(0);
+            expect(fs.readdirSync(path.join(directory, 'out'))).toEqual(['report.json']);
+            const report = JSON.parse(fs.readFileSync(path.join(directory, 'out', 'report.json'), 'utf8'));
+            expect(report.schemaVersion).toBe(5);
+            expect(report.listenerAnalysis.diagnostics).toHaveLength(1);
+            expect(report.details.lifecycle.dummyMain.methodSignature).toContain('@extendedDummyMain');
+            expect(report.details.lifecycle.dummyMain.edges).toBeGreaterThan(0);
+            expect(report.details.ifds.resourceAnalysis.enabled).toBe(false);
+            expect(report.details.ifds.listenerAnalysis.statistics.processedEdges).toBeGreaterThan(0);
         } finally {
+            process.chdir(previousCwd);
             fs.rmSync(directory, { recursive: true, force: true });
             output.mockRestore();
         }
     });
 
-    it('uses configured report paths and lets the CLI override IFDS stats and report output', async () => {
+    it('uses the configured detail default and lets --output override the single path', async () => {
         const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-configured-stats-'));
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-configured-report-'));
         const reportPath = path.join(directory, 'report.json');
-        const statisticsPath = path.join(directory, 'statistics.json');
         const overrideReport = path.join(directory, 'override-report.json');
-        const overrideStatistics = path.join(directory, 'override-stats.json');
         const argv = ['node', 'arklifeguard', 'analyze', fixturePath('resource', 'retention-app'),
-            '--sdk', fixturePath('resource', 'platform-sdk'), '--checks', 'resource', '--format', 'json'];
+            '--sdk', fixturePath('resource', 'platform-sdk'), '--checks', 'resource'];
         vi.resetModules();
         vi.doMock('../../src/analysis/AnalysisDefaults', async importOriginal => {
             const defaults = await importOriginal<typeof import('../../src/analysis/AnalysisDefaults')>();
             return {
                 ...defaults,
-                analysisDefaults: { ...defaults.analysisDefaults, output: reportPath, ifdsStats: true,
-                    ifdsStatsOutput: statisticsPath },
+                analysisDefaults: { ...defaults.analysisDefaults, output: reportPath, reportDetails: true },
             };
         });
         try {
             const { runCLI: runConfiguredCLI } = await import('../../src/cli/index.js');
-            expect(await runConfiguredCLI([...argv, '--no-ifds-stats', '-o', overrideReport])).toBe(0);
-            expect(fs.existsSync(statisticsPath)).toBe(false);
-            expect(fs.existsSync(reportPath)).toBe(false);
-            expect(fs.existsSync(overrideReport)).toBe(true);
-
-            expect(await runConfiguredCLI([...argv, '--ifds-stats', overrideStatistics])).toBe(0);
-            expect(fs.existsSync(statisticsPath)).toBe(false);
-            expect(fs.existsSync(overrideStatistics)).toBe(true);
-            expect(fs.existsSync(reportPath)).toBe(true);
-
+            expect(await runConfiguredCLI([...argv, '-o', overrideReport])).toBe(0);
+            expect(fs.readdirSync(directory)).toEqual(['override-report.json']);
+            const report = JSON.parse(fs.readFileSync(overrideReport, 'utf8'));
+            expect(report.details.ifds.resourceAnalysis.statistics.processedEdges).toBeGreaterThan(0);
             expect(await runConfiguredCLI(argv)).toBe(0);
-            const statistics = JSON.parse(fs.readFileSync(statisticsPath, 'utf8'));
-            expect(statistics.resourceAnalysis.statistics.processedEdges).toBeGreaterThan(0);
-
-            fs.unlinkSync(statisticsPath);
-            expect(await runConfiguredCLI([...argv, '--no-ifds-stats', '--ifds-stats'])).toBe(0);
-            expect(fs.existsSync(statisticsPath)).toBe(true);
+            expect(fs.existsSync(reportPath)).toBe(true);
         } finally {
             vi.doUnmock('../../src/analysis/AnalysisDefaults');
             vi.resetModules();
             fs.rmSync(directory, { recursive: true, force: true });
             output.mockRestore();
         }
-    });
-
-    it('writes lifecycle details to a separate report', async () => {
-        const output = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'arklifeguard-lifecycle-'));
-        const lifecyclePath = path.join(directory, 'lifecycle.json');
-        const code = await runCLI([
-            'node',
-            'arklifeguard',
-            'analyze',
-            fixturePath('resource', 'source-sink'),
-            '--sdk',
-            fixturePath('sdk'),
-            '--checks',
-            'resource',
-            '--format',
-            'json',
-            '--lifecycle-report',
-            lifecyclePath,
-        ]);
-
-        expect(code).toBe(0);
-        const report = JSON.parse(fs.readFileSync(lifecyclePath, 'utf8'));
-        expect(report.reportKind).toBe('lifecycle-modeling-details');
-        expect(report.settings.lifecycleModel).toBe('flat');
-        expect(report.settings).not.toHaveProperty('optimizations');
-        expect(report.schemaVersion).toBe(2);
-        expect(report.dummyMain.methodSignature).toContain('@extendedDummyMain');
-        expect(report.dummyMain.edges).toBeGreaterThan(0);
-        expect(report.lifecycleStatistics.abilities.collected).toBeGreaterThan(0);
-        expect(report).not.toHaveProperty('resourceAnalysis');
-        fs.rmSync(directory, { recursive: true, force: true });
-        output.mockRestore();
     });
 
     it('rejects an unknown check name', async () => {
@@ -309,7 +240,7 @@ describe('ArkLifeguard CLI', () => {
                 disabledRuleIds: ['TimeoutRegistration'],
                 rules: [],
             }));
-            const statsPath = path.join(directory, 'ifds-stats.json');
+            const reportPath = path.join(directory, 'report.json');
             const code = await runCLI([
                 'node', 'arklifeguard', 'analyze',
                 fixturePath('resource', 'sdk-app'),
@@ -317,16 +248,15 @@ describe('ArkLifeguard CLI', () => {
                 '--checks', 'resource,listener',
                 '--resource-rules', resourceConfig,
                 '--listener-rules', listenerConfig,
-                '--ifds-stats', statsPath,
+                '--report-details', '--output', reportPath,
                 '--format', 'json',
             ]);
             expect(code).toBe(0);
-            const report = JSON.parse(output.mock.calls.map(call => call.join(' '))
-                .find(value => value.startsWith('{')) ?? '{}');
+            const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
             expect(report.resourceAnalysis).not.toHaveProperty('ruleIds');
             expect(report.resourceAnalysis).not.toHaveProperty('coverage');
             expect(report.resourceAnalysis.diagnostics).toMatchObject([{ ruleId: 'CustomHttpLeak' }]);
-            const stats = JSON.parse(fs.readFileSync(statsPath, 'utf8'));
+            const stats = report.details.ifds;
             expect(stats.resourceAnalysis.ruleIds).toEqual(['CustomHttpLeak']);
             expect(stats.listenerAnalysis.ruleIds).not.toContain('TimeoutRegistration');
         } finally {

@@ -38,11 +38,10 @@ SDK 按 `--sdk`、`--sdk-root`、仓库默认 SDK 的顺序选择。提供 `--sd
 
 报告和调试
 
-- `-f, --format <format>`：报告格式，支持 `text`、`json`、`html` 和 `markdown`，默认为 `text`。
-- `-o, --output <path>`：将主报告写入文件，自动创建上级目录。省略时输出到标准输出。
+- `-f, --format <format>`：报告支持 `text`、`json`、`html` 和 `markdown`。普通报告默认使用 `text`，开启报告细节时默认使用 `json`。
+- `-o, --output <path>`：指定报告文件并自动创建上级目录。普通报告在未指定输出路径时写到标准输出。
+- `--report-details`：将生命周期建模信息和 IFDS 统计写入同一份报告。未指定输出路径时默认写入 `out/report.json`，显式选择其他格式时使用对应扩展名。
 - `--title <title>`：设置文本、HTML 或 Markdown 报告的标题。
-- `--lifecycle-report <path>`：将 Ability、组件、导航和 DummyMain 等生命周期建模信息写入单独的 JSON 文件。
-- `--ifds-stats <path>`：收集资源和监听分析的 IFDS 统计，并写入单独的 JSON 文件。
 - `--ifds-progress <prefix>`：按给定前缀写入求解过程的快照，资源和监听分析分别使用 `<prefix>.resource.json` 和 `<prefix>.listener.json`。
 - `-v, --verbose`：显示生命周期建模日志，运行出错时同时打印可用的错误堆栈。
 - `-h, --help`：显示当前命令的帮助。
@@ -66,9 +65,19 @@ SDK 按 `--sdk`、`--sdk-root`、仓库默认 SDK 的顺序选择。提供 `--sd
       --checks resource --format json --output report.json
     ```
 
+3. 运行监听注销检查，将诊断、DummyMain 和 IFDS 统计保存到同一个 JSON 文件。
+
+    ```bash
+    npm run cli -- analyze "$APP_DIR" --sdk "$ETS_SDK_DIR" \
+      --checks listener --report-details --output out/listener-report.json
+    ```
+
+批量分析也支持 `--report-details`。资源和监听分析使用 `npm run test:resource:real-apps`，空指针分析使用 `npm run test:nullness:real-apps`。批量报告默认隐藏研究细节，开启后可用 `--output` 指定报告路径。
+
 ## JSON 报告
 
 主报告包含工程信息、执行状态、诊断计数和各检查的结果。
+单项目分析开启报告细节后，JSON 报告中的 `details.lifecycle` 和 `details.ifds` 分别记录生命周期模型与求解统计。
 
 ```json
 {
@@ -93,7 +102,6 @@ SDK 按 `--sdk`、`--sdk-root`、仓库默认 SDK 的顺序选择。提供 `--sd
             {
                 "ruleId": "ImageSourceNotReleased",
                 "reason": "unreleased",
-                "confidence": "high",
                 "allocation": { "filePath": "<源码文件>", "line": 10, "col": 5 },
                 "boundary": { "filePath": "<源码文件>", "line": 18, "col": 5 }
             }
