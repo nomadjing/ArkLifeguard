@@ -3,8 +3,9 @@
  * Licensed under the Apache License, Version 2.0 (the "License");
  */
 
-import { ts } from '../../adapter/arkanalyzer';
+import { BooleanConstant, Local, NullConstant, NumberConstant, StringConstant, UndefinedConstant, ts } from '../../adapter/arkanalyzer';
 import type { ArkFile, ArkMethod, Stmt, Value } from '../../adapter/arkanalyzer';
+import { getSourceAst } from '../../adapter/SourceAst';
 import { assignedBeforeUse } from './DefiniteAssignment';
 
 export const NULL = 1;
@@ -18,6 +19,7 @@ export interface SourceAccess {
     asserted: boolean;
     excluded: number;
     argumentIndex?: number;
+    truthy?: boolean;
     coercion?: boolean;
     checkedLater?: number;
     indexed?: boolean;
@@ -28,6 +30,7 @@ interface SourceIndex {
     accesses: Array<{ start: number; end: number; access: SourceAccess }>;
     conditionEnds: Map<number, number>;
     equalityConditions: Set<number>;
+    parameterGuards: Map<number, { index: number; truthy: boolean; omittedTruthy: boolean | undefined }>;
     truthinessConditions: Map<number, Set<string>>;
 }
 
@@ -44,6 +47,10 @@ export class NullnessSourceSemantics {
     private readonly statements = new WeakMap<Stmt, readonly SourceAccess[]>();
     private readonly operands = new WeakMap<Stmt, WeakMap<Value, readonly SourceAccess[] | null>>();
     private readonly arrowMethods = new WeakMap<ArkMethod, boolean>();
+    private readonly assignmentBodies = new WeakMap<ts.Block, {
+        declarations: Map<string, ts.VariableDeclaration>;
+        targets: Map<string, Array<{ start: number; node: ts.Node }>>;
+    }>();
     private readonly assignmentProofs = new WeakMap<Stmt, Map<string, { declaration: ts.VariableDeclaration; proven: boolean } | null>>();
 
     excludesUninitializedLocal(stmt: Stmt, name: string, origin: Stmt): boolean {
@@ -69,22 +76,9 @@ export class NullnessSourceSemantics {
                 ts.forEachChild(node, locate);
             };
             locate(index.source);
-            let declaration: ts.VariableDeclaration | undefined;
-            let target: ts.Node | undefined;
-            const inspect = (node: ts.Node): void => {
-                if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) &&
-                    node.name.text === name && !node.initializer) declaration = node;
-                if (!target && node.getStart() >= offset &&
-                    (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
-                    pathName(node.expression) === name) target = node;
-                if (!target && node.getStart() >= offset && ts.isForOfStatement(node) &&
-                    pathName(node.expression) === name) target = node.expression;
-                if (!target && node.getStart() >= offset && ts.isCallExpression(node)) {
-                    target = node.arguments.find(argument => pathName(argument) === name);
-                }
-                ts.forEachChild(node, inspect);
-            };
-            if (body) inspect(body);
+            const assignmentIndex = body && this.getAssignmentIndex(body);
+            const declaration = assignmentIndex?.declarations.get(name);
+            const target = assignmentIndex?.targets.get(name)?.find(candidate => candidate.start >= offset)?.node;
             proofs.set(name, body && declaration && target
                 ? { declaration, proven: assignedBeforeUse(body, target, name) } : null);
         }
@@ -95,6 +89,38 @@ export class NullnessSourceSemantics {
         const originOffset = originLine + originPosition.getColNo() - 1;
         const declarationStatement = proof.declaration.parent.parent;
         return declarationStatement.getStart() <= originOffset && originOffset < declarationStatement.end;
+    }
+
+    private getAssignmentIndex(body: ts.Block) {
+        const cached = this.assignmentBodies.get(body);
+        if (cached) return cached;
+        const declarations = new Map<string, ts.VariableDeclaration>();
+        const targets = new Map<string, Array<{ start: number; node: ts.Node }>>();
+        const record = (receiver: ts.Expression, node: ts.Node, start: number): void => {
+            const name = pathName(receiver);
+            if (!name || !/^[A-Za-z_$][\w$]*$/.test(name)) return;
+            const entries = targets.get(name) ?? [];
+            entries.push({ start, node });
+            targets.set(name, entries);
+        };
+        const inspect = (node: ts.Node): void => {
+            if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && !node.initializer) {
+                declarations.set(node.name.text, node);
+            }
+            if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+                record(node.expression, node, node.getStart());
+            } else if (ts.isForOfStatement(node)) {
+                record(node.expression, node.expression, node.getStart());
+            } else if (ts.isCallExpression(node)) {
+                const start = node.getStart();
+                for (const argument of node.arguments) record(argument, argument, start);
+            }
+            ts.forEachChild(node, inspect);
+        };
+        inspect(body);
+        const index = { declarations, targets };
+        this.assignmentBodies.set(body, index);
+        return index;
     }
 
     isArrowMethod(method: ArkMethod): boolean {
@@ -149,11 +175,7 @@ export class NullnessSourceSemantics {
         if (position.getLineNo() < 1 || position.getColNo() < 1) return empty();
         const file = stmt.getCfg()?.getDeclaringMethod().getDeclaringArkFile();
         if (!file) return empty();
-        let index = this.files.get(file);
-        if (!index) {
-            index = this.buildIndex(file);
-            this.files.set(file, index);
-        }
+        const index = this.getIndex(file);
         const lines = index.source.getLineStarts();
         const line = lines[position.getLineNo() - 1];
         if (line === undefined) return empty();
@@ -206,15 +228,57 @@ export class NullnessSourceSemantics {
         return result;
     }
 
+    excludesGuardedReturn(exit: Stmt, call: Stmt): boolean {
+        const position = exit.getOriginPositionInfo();
+        const file = exit.getCfg()?.getDeclaringMethod().getDeclaringArkFile();
+        if (!file || position.getLineNo() < 1 || position.getColNo() < 1) return false;
+        const index = this.getIndex(file);
+        const line = index.source.getLineStarts()[position.getLineNo() - 1];
+        const guard = line === undefined ? undefined :
+            index.parameterGuards.get(line + position.getColNo() - 1);
+        if (!guard) return false;
+        const invoke = call.getInvokeExpr();
+        if (!invoke || invoke.getSpreadFlags()?.some(Boolean)) return false;
+        const argument = invoke.getArgs()[guard.index];
+        let known: boolean | undefined;
+        if (argument === undefined || argument instanceof UndefinedConstant) known = guard.omittedTruthy;
+        else if (argument instanceof NullConstant) known = false;
+        else if (argument instanceof BooleanConstant) known = argument.getValue() === 'true';
+        else if (argument instanceof StringConstant) known = argument.getValue().length > 0;
+        else if (argument instanceof NumberConstant) known = Boolean(Number(argument.getValue()));
+        else if (argument instanceof Local) {
+            const accesses = this.getOperandAccesses(call, argument) ?? this.getAccesses(call);
+            const matches = accesses.filter(access => access.argumentIndex === guard.index &&
+                access.receiver === argument.getName());
+            known = matches[0]?.truthy;
+            if (matches.some(access => access.truthy !== known)) return false;
+        }
+        return known !== undefined && known !== guard.truthy;
+    }
+
+    private getIndex(file: ArkFile): SourceIndex {
+        let index = this.files.get(file);
+        if (!index) {
+            index = this.buildIndex(file);
+            this.files.set(file, index);
+        }
+        return index;
+    }
+
     private buildIndex(file: ArkFile): SourceIndex {
-        const source = ts.createSourceFile(file.getFilePath(), file.getCode(), ts.ScriptTarget.Latest,
-            true, ts.ScriptKind.ETS);
+        const source = getSourceAst(file);
         const index: SourceIndex = { source, accesses: [], conditionEnds: new Map(), equalityConditions: new Set(),
-            truthinessConditions: new Map() };
+            truthinessConditions: new Map(), parameterGuards: new Map() };
         const effectsByScope = new Map<ts.Node | undefined, SourceEffect[]>();
-        const scopes = new WeakMap<ts.Node, ts.Node | undefined>();
-        const collectEffects = (node: ts.Node, scope?: ts.Node): void => {
-            scopes.set(node, scope);
+        const capturedWrites = new Map<ts.Node, Set<string>>();
+        const scopes = new Map<ts.Node, ts.Node | undefined>();
+        const dynamicScopes = new Set<ts.Node | undefined>();
+        const pending: Array<{ node: ts.Node; scope?: ts.Node; access: SourceAccess }> = [];
+        const recordAccess = (node: ts.Node, scope: ts.Node | undefined, access: SourceAccess): void => {
+            index.accesses.push({ start: node.getStart(source), end: node.end, access });
+            if (access.receiver) pending.push({ node, scope, access });
+        };
+        const visit = (node: ts.Node, scope?: ts.Node): void => {
             let write: string | null = null;
             if ((ts.isVariableDeclaration(node) || ts.isBindingElement(node)) && ts.isIdentifier(node.name)) {
                 write = node.name.text;
@@ -225,18 +289,26 @@ export class NullnessSourceSemantics {
                 (node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken)) {
                 write = pathName(node.operand);
             }
+            if (write && scope) {
+                for (let outer = scopes.get(scope); outer; outer = scopes.get(outer)) {
+                    const writes = capturedWrites.get(outer) ?? new Set<string>();
+                    writes.add(write);
+                    capturedWrites.set(outer, writes);
+                }
+            }
+            if (ts.isCallExpression(node) && pathName(node.expression) === 'eval') {
+                for (let current = scope; current; current = scopes.get(current)) dynamicScopes.add(current);
+            }
             if (write || ts.isCallExpression(node)) {
                 const effects = effectsByScope.get(scope) ?? [];
                 effects.push({ start: node.getStart(source), end: node.end,
                     write, call: ts.isCallExpression(node) });
                 effectsByScope.set(scope, effects);
             }
-            const childScope = ts.isFunctionLike(node) ? node : scope;
-            ts.forEachChild(node, child => collectEffects(child, childScope));
-        };
-        collectEffects(source);
-        for (const effects of effectsByScope.values()) effects.sort((a, b) => a.start - b.start);
-        const visit = (node: ts.Node): void => {
+            if (ts.isReturnStatement(node) && scope && ts.isFunctionLike(scope)) {
+                const guard = parameterGuardForReturn(node, scope);
+                if (guard) index.parameterGuards.set(node.getStart(source), guard);
+            }
             if (ts.isIfStatement(node)) {
                 const start = node.getStart(source);
                 index.conditionEnds.set(start, node.expression.end);
@@ -285,7 +357,7 @@ export class NullnessSourceSemantics {
                 if (!ts.isCallExpression(node) ||
                     !(ts.isPropertyAccessExpression(expression) || ts.isElementAccessExpression(expression))) {
                     const receiver = pathName(node.expression);
-                    index.accesses.push({ start: node.getStart(source), end: node.end, access: {
+                    recordAccess(node, scope, {
                         receiver,
                         member: ts.isPropertyAccessExpression(node) ? node.name.text
                             : ts.isElementAccessExpression(node) &&
@@ -294,16 +366,15 @@ export class NullnessSourceSemantics {
                         indexed: ts.isElementAccessExpression(node),
                         optional: !!node.questionDotToken,
                         asserted: hasAssertion(node.expression),
-                        excluded: this.excludedAt(node, receiver, effectsByScope.get(scopes.get(node)) ?? []),
+                        excluded: 0,
                         checkedLater: lateNullCheck(node, receiver),
-                    } });
+                    });
                 }
                 if (ts.isCallExpression(node)) {
                     node.arguments.forEach((argument, argumentIndex) => {
                         const receiver = pathName(argument);
-                        index.accesses.push({ start: argument.getStart(source), end: argument.end,
-                            access: { receiver, member: null, optional: false, asserted: false,
-                                excluded: this.excludedAt(argument, receiver, effectsByScope.get(scopes.get(argument)) ?? []), argumentIndex } });
+                        recordAccess(argument, scope, { receiver, member: null, optional: false,
+                            asserted: false, excluded: 0, argumentIndex });
                     });
                 }
             } else if (ts.isTemplateSpan(node)) {
@@ -312,17 +383,27 @@ export class NullnessSourceSemantics {
                     access: { receiver, member: 'toString', optional: false, asserted: false,
                         excluded: 0, coercion: true } });
             }
-            ts.forEachChild(node, visit);
+            const childScope = ts.isFunctionLike(node) ? node : scope;
+            if (childScope === node) scopes.set(node, scope);
+            ts.forEachChild(node, child => visit(child, childScope));
         };
         visit(source);
+        for (const effects of effectsByScope.values()) effects.sort((a, b) => a.start - b.start);
+        for (const { node, scope, access } of pending) {
+            const stableArgument = !dynamicScopes.has(scope) &&
+                !(scope && access.receiver && capturedWrites.get(scope)?.has(access.receiver));
+            this.applySourceGuards(node, access, effectsByScope.get(scope) ?? [], stableArgument);
+        }
         index.accesses.sort((left, right) => left.start - right.start);
         return index;
     }
 
-    private excludedAt(access: ts.Node, receiver: string | null, effects: SourceEffect[]): number {
-        if (!receiver) return 0;
+    private applySourceGuards(node: ts.Node, access: SourceAccess, effects: SourceEffect[],
+        stableArgument: boolean): void {
+        const receiver = access.receiver;
+        if (!receiver) return;
         const conditions: Array<{ expression: ts.Expression; truth: boolean }> = [];
-        let child = access;
+        let child = node;
         for (let parent = child.parent; parent; child = parent, parent = parent.parent) {
             if (ts.isFunctionLike(parent) || ts.isForStatement(parent) || ts.isForOfStatement(parent) ||
                 ts.isForInStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) break;
@@ -349,17 +430,50 @@ export class NullnessSourceSemantics {
                 }
             }
         }
-        const accessStart = access.getStart();
+        const accessStart = node.getStart();
         const known = new Map(conditions.map(condition => [condition.expression.getText(), condition.truth]));
-        let excluded = 0;
         for (const condition of conditions) {
             // Relating a later ternary test to an earlier disjunction requires unchanged state.
             const changed = hasEffectBetween(effects, condition.expression.end, accessStart);
-            excluded |= excludedBy(condition.expression, condition.truth, receiver, changed ? new Map() : known,
+            access.excluded |= excludedBy(condition.expression, condition.truth, receiver, changed ? new Map() : known,
                 leaf => !hasInterveningEffect(leaf, accessStart, receiver, effects));
+            if (stableArgument && access.argumentIndex !== undefined && access.truthy === undefined) {
+                const test = simpleTruthTest(condition.expression);
+                if (test?.name === receiver && !hasInterveningEffect(condition.expression, accessStart, receiver, effects)) {
+                    access.truthy = condition.truth === test.truthy;
+                }
+            }
         }
-        return excluded;
     }
+}
+
+function simpleTruthTest(expression: ts.Expression): { name: string; truthy: boolean } | undefined {
+    const test = unwrap(expression);
+    const negated = ts.isPrefixUnaryExpression(test) && test.operator === ts.SyntaxKind.ExclamationToken;
+    const operand = negated ? unwrap(test.operand) : test;
+    return ts.isIdentifier(operand) ? { name: operand.text, truthy: !negated } : undefined;
+}
+
+function parameterGuardForReturn(node: ts.ReturnStatement, method: ts.SignatureDeclaration) {
+    if (!('body' in method) || !method.body || !ts.isBlock(method.body as ts.Node)) return undefined;
+    const body = method.body as ts.Block;
+    const guard = body.statements[0];
+    if (!guard || !ts.isIfStatement(guard)) return undefined;
+    const arm = [guard.thenStatement, guard.elseStatement].find(statement => statement &&
+        statement.pos <= node.pos && node.end <= statement.end);
+    if (!arm) return undefined;
+    const test = simpleTruthTest(guard.expression);
+    if (!test) return undefined;
+    const index = method.parameters.findIndex(parameter =>
+        ts.isIdentifier(parameter.name) && parameter.name.text === test.name && !parameter.dotDotDotToken);
+    if (index < 0) return undefined;
+    const initializer = method.parameters[index].initializer;
+    const omittedTruthy = !initializer || initializer.kind === ts.SyntaxKind.FalseKeyword ||
+        initializer.kind === ts.SyntaxKind.NullKeyword ? false :
+        initializer.kind === ts.SyntaxKind.TrueKeyword ? true : undefined;
+    // Earlier default initializers can assign the checked parameter.
+    if (method.parameters.some((parameter, offset) => offset !== index && parameter.initializer)) return undefined;
+    return { index, truthy: (arm === guard.thenStatement) === test.truthy, omittedTruthy };
 }
 
 function lateNullCheck(node: ts.Node, receiver: string | null): number {

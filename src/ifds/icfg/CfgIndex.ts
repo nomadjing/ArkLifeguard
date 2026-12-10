@@ -1,3 +1,4 @@
+import { getSourceAst } from '../../adapter/SourceAst';
 import {
     addCfg2Stmt,
     ArkAssignStmt,
@@ -35,10 +36,11 @@ interface FinallyContinue {
     loopLine?: number;
 }
 
+const finallyContinueLines = new WeakMap<ts.SourceFile, ReadonlyMap<number, FinallyContinue>>();
+
 /** Builds and queries a statement-level view of ArkAnalyzer CFGs. */
 export class CfgIndex {
     private readonly stmtSuccessors = new Map<Stmt, StmtSuccessors>();
-    private readonly finallyContinueLines = new Map<ArkFile, ReadonlyMap<number, FinallyContinue>>();
     private readonly loweredReturns = new Set<Stmt>();
     private readonly exceptionPolicy: ExceptionPolicy;
 
@@ -49,7 +51,6 @@ export class CfgIndex {
     initialize(entryMethod: ArkMethod): void {
         this.stmtSuccessors.clear();
         this.loweredReturns.clear();
-        this.finallyContinueLines.clear();
         this.attachCfgToStatements();
 
         // Scene.getMethods() may expose the Scene's backing array. Mutating it
@@ -385,11 +386,11 @@ export class CfgIndex {
     }
 
     private getFinallyContinueLines(file: ArkFile): ReadonlyMap<number, FinallyContinue> {
-        const cached = this.finallyContinueLines.get(file);
+        const source = getSourceAst(file);
+        const cached = finallyContinueLines.get(source);
         if (cached) return cached;
         const lines = new Map<number, FinallyContinue>();
         const seen = new Set<number>();
-        const source = ts.createSourceFile(file.getName(), file.getCode(), ts.ScriptTarget.Latest, true);
         const line = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         const record = (origin: ts.Node, continuation?: FinallyContinue): void => {
             const at = line(origin);
@@ -423,7 +424,7 @@ export class CfgIndex {
             ts.forEachChild(node, visit);
         };
         visit(source);
-        this.finallyContinueLines.set(file, lines);
+        finallyContinueLines.set(source, lines);
         return lines;
     }
 

@@ -60,3 +60,28 @@ export function guardedNullable(): void {
     if (value === undefined || value === null) return;
     value.refresh();
 }
+
+function consumeAccount(account: MapAccount): void {
+    account.refresh();
+}
+
+export function unknownReadThroughCall(map: Map<string, MapAccount>, key: string): void {
+    const value = map.get(key);
+    consumeAccount(value!);
+}
+
+export function missingReadThroughCall(): void {
+    const map = new Map<string, MapAccount>();
+    const value = map.get('missing');
+    consumeAccount(value!);
+}
+
+function populate(map: Map<string, MapAccount>): void {
+    map.set('key', new MapAccount());
+}
+
+export function escapedMap(): void {
+    const map = new Map<string, MapAccount>();
+    populate(map);
+    map.get('key')!.refresh();
+}

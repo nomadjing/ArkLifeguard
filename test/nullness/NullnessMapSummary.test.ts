@@ -22,7 +22,7 @@ function buildScene(): Scene {
 }
 
 describe('Nullness Map summary', () => {
-    it('models exact Map.get signatures without assuming key presence implies a non-null value', () => {
+    it('reports only Map.get reads with concrete nullish evidence', () => {
         const result = new NullnessAnalysisRunner(buildScene()).runFromDummyMain();
 
         expect(result.success, result.error).toBe(true);
@@ -30,20 +30,26 @@ describe('Nullness Map summary', () => {
             diagnostic.dereferenceStmt.getOriginalText()
         );
         expect(dereferences.some(text => text?.includes("missingAccounts.get('missing')"))).toBe(true);
-        expect(dereferences.some(text => text?.includes("knownAccounts.get('known')"))).toBe(true);
-        expect(dereferences.some(text => text?.includes("guardedAccounts.get('known')"))).toBe(true);
+        expect(dereferences.some(text => text?.includes("knownAccounts.get('known')"))).toBe(false);
+        expect(dereferences.some(text => text?.includes("guardedAccounts.get('known')"))).toBe(false);
         expect(dereferences.some(text => text?.includes("repository.get('known')"))).toBe(false);
-        expect(result.diagnostics).toHaveLength(3);
-        expect(result.diagnostics[0].nullness).toBe('maybe-undefined');
+        expect(result.diagnostics).toHaveLength(1);
+        expect(result.diagnostics[0].nullness).toBe('undefined');
     });
 
     it.each(['guardedNonNull', 'guardedAlias', 'guardedNullable'])('keeps protected reads safe: %s', name => {
         expect(analyze(name)).toHaveLength(0);
     });
-    it.each(['storedNull', 'unknownValues', 'anyValues', 'genericValues', 'castReceiver', 'rawMap'])(
-        'retains nullable or uncertain values: %s', name => {
-            expect(analyze(name).some(d => d.nullness === 'maybe-nullish' || d.nullness === 'maybe-null')).toBe(true);
+    it.each(['storedNull', 'unknownValues', 'anyValues', 'castReceiver', 'rawMap'])(
+        'reports a known stored null: %s', name => {
+            expect(analyze(name).some(d => d.nullness === 'null')).toBe(true);
         });
+    it.each(['genericValues', 'unknownReadThroughCall', 'escapedMap'])('omits unsupported reads: %s', name => {
+        expect(analyze(name)).toHaveLength(0);
+    });
+    it('propagates a proven missing read through a call', () => {
+        expect(analyze('missingReadThroughCall').map(diagnostic => diagnostic.nullness)).toEqual(['undefined']);
+    });
 });
 
 function analyze(name: string) {

@@ -125,6 +125,27 @@ describe('nullness synchronous core', () => {
         signature.toString = () => '@business/lib.es2015.collection.d.ts: Map.get(K)';
         expect(model.matches({ ...stmt } as never)).toBe(false);
     });
+    it('suppresses return facts only for the modeled Camera preview profile signatures', () => {
+        const registry = NullnessLibraryRegistry.createDefault();
+        const root = '@applications_camera/common/src/main/ets/';
+        const params = `${root}component/settingview/SettingFuncDialogItemIndex.ts: SettingFuncDialogItemIndex, ` +
+            '@ohosSdk/api/@ohos.multimedia.camera.d.ts: camera.CameraPosition, ' +
+            `${root}mode/ModeType.ts: ModeType`;
+        const statement = (signature: string) => ({
+            getInvokeExpr: () => ({ getMethodSignature: () => ({ toString: () => signature }) }),
+        }) as never;
+        for (const [directory, owner, extra] of [
+            ['videoresolution', 'VideoResolutionOperation', ', boolean'],
+            ['aspectratio', 'AspectRatioOperation', ''],
+        ]) {
+            const signature = `${root}function/${directory}/${owner}.ts: ${owner}.[static]getPreviewProfile(${params}${extra})`;
+            expect(registry.shouldSuppressLiteralReturn(statement(signature), NullnessFact.getZeroFact())).toBe(true);
+            expect(registry.shouldSuppressLiteralReturn(
+                statement(signature.replaceAll('@applications_camera/', '@other/')), NullnessFact.getZeroFact()
+            )).toBe(false);
+        }
+    });
+
     it('recognizes the inspected ArkTS JSON alias signature without a namespace fallback', () => {
         const model = new SdkSignatureSummary();
         const key = '@ohosSdk/api/@ohos.util.json.d.ts: json.%dflt.parse(string, @ohosSdk/api/@ohos.util.json.d.ts: json.%dflt.[static]%dflt()#Transformer, @ohosSdk/api/@ohos.util.json.d.ts: json.ParseOptions)';

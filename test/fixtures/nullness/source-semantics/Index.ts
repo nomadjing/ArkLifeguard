@@ -402,3 +402,37 @@ class CompoundGuard {
 }
 export function compoundFieldGuard(): boolean { return new CompoundGuard().protectedRead(); }
 export function compoundFieldGuardThenMutation(): boolean { return new CompoundGuard().mutationAfterGuard(); }
+
+function accountForUri(uri: string): Account | undefined {
+    if (!uri) return undefined;
+    return new Account();
+}
+
+export function guardedReturnForUri(uri: string): boolean {
+    if (!uri) return false;
+    touches(new Account());
+    return accountForUri(uri)!.touch();
+}
+
+export function unguardedReturnForUri(uri: string): boolean {
+    return accountForUri(uri)!.touch();
+}
+
+export function reassignedGuardedReturnForUri(uri: string): boolean {
+    if (!uri) return false;
+    uri = '';
+    return accountForUri(uri)!.touch();
+}
+
+function accountUnlessDisabled(disabled: boolean = false): Account | undefined {
+    if (disabled) return undefined;
+    return new Account();
+}
+
+export function omittedReturnFlag(): boolean {
+    return accountUnlessDisabled()!.touch();
+}
+
+export function trueReturnFlag(): boolean {
+    return accountUnlessDisabled(true)!.touch();
+}

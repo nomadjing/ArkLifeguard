@@ -21,7 +21,7 @@ function buildScene(): Scene {
 }
 
 describe('Nullness Array.find summary', () => {
-    it('reports an asserted find result while honoring a truthiness guard', () => {
+    it('reports only proven empty finds and out-of-bounds reads', () => {
         const result = new NullnessAnalysisRunner(buildScene()).runFromDummyMain();
 
         expect(result.success, result.error).toBe(true);
@@ -29,7 +29,12 @@ describe('Nullness Array.find summary', () => {
             diagnostic.dereferenceStmt.getOriginalText()?.includes('.find(')
         );
         expect(findDiagnostics).toHaveLength(1);
-        expect(findDiagnostics[0].nullness).toBe('maybe-nullish');
+        expect(findDiagnostics[0].nullness).toBe('undefined');
+        expect(findDiagnostics[0].dereferenceStmt.getOriginalText()).toContain('empty.find(');
+        expect(result.diagnostics.some(diagnostic =>
+            diagnostic.nullness === 'undefined' &&
+            diagnostic.dereferenceStmt.getOriginalText()?.includes('indexed[1]')
+        )).toBe(true);
         expect(result.diagnostics.some(diagnostic =>
             diagnostic.dereferenceStmt.getOriginalText()?.includes('guarded.refresh()')
         )).toBe(false);

@@ -33,7 +33,9 @@ interface Options {
     sdkRoot: string;
     projects: string[];
     outputPath?: string;
+    projectReportDir?: string;
     timeoutMs: number;
+    heapMb: number;
     reportDetails: boolean;
     lifecycleRootOnly: boolean;
     maxAccessPathLength: number;
@@ -86,6 +88,7 @@ interface RealAppsReport {
     settings: {
         sdkRoot: string;
         timeoutMs: number;
+        heapMb: number;
         lifecycleModel: 'flat';
         collectSolverStatistics: boolean;
         lifecycleRootOnly: boolean;
@@ -130,10 +133,12 @@ function help(): void {
         'Options:',
         '  --project <name>          Analyze one metadata project; repeatable',
         '  --limit <n>               Analyze only the first n selected projects',
-        '  --output <file>           Persist the JSON report; omitted means console only',
+        '  --output <file>           Persist the JSON report',
+        '  --project-report-dir <path> Write each project to <path>/<name>/report.json and an index to batch.json',
         '  --real-apps-root <path>   HarmonyRealApps directory containing meta.json',
         '  --sdk-root <path>         SDK root containing openharmony/ets and hms/ets',
         '  --timeout-ms <n>          Per-project timeout; default: 600000',
+        '  --heap-mb <n>             Per-worker V8 old-space limit in MiB; default: 8192',
         '  --report-details         Include lifecycle, analysis bounds and IFDS statistics',
         '  --lifecycle-root-only     Disable module-initializer/framework-sink roots',
         `  --max-access-path-length <n> Maximum tracked field depth; default: ${analysisDefaults.nullness.maxAccessPathLength}`,
@@ -172,7 +177,9 @@ function parseArgs(args: string[]): Options {
     let sdkRoot: string | undefined;
     const projects: string[] = [];
     let outputPath: string | undefined;
+    let projectReportDir: string | undefined;
     let timeoutMs = 600_000;
+    let heapMb = 8192;
     let reportDetails: boolean = analysisDefaults.reportDetails;
     let lifecycleRootOnly = false;
     let maxAccessPathLength = analysisDefaults.nullness.maxAccessPathLength;
@@ -215,6 +222,18 @@ function parseArgs(args: string[]): Options {
         }
         if (arg.startsWith('--output=')) {
             outputPath = path.resolve(arg.slice('--output='.length));
+            continue;
+        }
+        if (arg === '--project-report-dir' || arg.startsWith('--project-report-dir=')) {
+            const value = arg === '--project-report-dir' ? optionValue(args, index++, arg)
+                : arg.slice('--project-report-dir='.length);
+            if (!value) throw new Error('--project-report-dir requires a value');
+            projectReportDir = path.resolve(value);
+            continue;
+        }
+        if (arg === '--heap-mb' || arg.startsWith('--heap-mb=')) {
+            const value = arg === '--heap-mb' ? optionValue(args, index++, arg) : arg.slice('--heap-mb='.length);
+            heapMb = parsePositiveInteger(value, '--heap-mb');
             continue;
         }
         if (arg === '--real-apps-root') {
@@ -299,8 +318,11 @@ function parseArgs(args: string[]): Options {
         realAppsRoot,
         sdkRoot: resolvedSdkRoot,
         projects,
-        outputPath: outputPath ?? (reportDetails ? path.resolve('out/nullness-real-apps.json') : undefined),
+        outputPath: outputPath ?? (projectReportDir ? path.join(projectReportDir, 'batch.json')
+            : reportDetails ? path.resolve('out/nullness-real-apps.json') : undefined),
+        projectReportDir,
         timeoutMs,
+        heapMb,
         reportDetails,
         lifecycleRootOnly,
         maxAccessPathLength,
@@ -546,6 +568,7 @@ function createReport(
             lifecycleModel: 'flat',
             sdkRoot: options.sdkRoot,
             timeoutMs: options.timeoutMs,
+            heapMb: options.heapMb,
             collectSolverStatistics: options.reportDetails,
             lifecycleRootOnly: options.lifecycleRootOnly,
             maxAccessPathLength: options.maxAccessPathLength,
@@ -608,6 +631,22 @@ function selectProjects(
     return selected;
 }
 
+function writeBatchReport(report: RealAppsReport, options: Options): void {
+    if (!options.outputPath) return;
+    if (!options.projectReportDir) {
+        writeJsonAtomic(options.outputPath, reportView(report, options));
+        return;
+    }
+    writeJsonAtomic(options.outputPath, {
+        ...report,
+        projects: report.projects.map(({ name, status, diagnosticCount, totalTimeMs }) => ({
+            name, status, diagnosticCount, totalTimeMs,
+            report: path.relative(path.dirname(options.outputPath!),
+                path.join(options.projectReportDir!, name, 'report.json')),
+        })),
+    });
+}
+
 function runParent(options: Options): void {
     const metadata = loadMetadata(options.realAppsRoot);
     if (options.listOnly) {
@@ -630,12 +669,19 @@ function runParent(options: Options): void {
     if (selected.length === 0) {
         throw new Error('No HarmonyRealApps projects selected');
     }
+    if (options.projectReportDir) {
+        for (const { name } of selected) {
+            if (name === '.' || name === '..' || /[\\/]/.test(name)) {
+                throw new Error(`Invalid project report directory name: ${name}`);
+            }
+        }
+    }
     const report = createReport(options, selected);
     console.log(
         `Nullness real-project evaluation: projects=${selected.length}, ` +
         (options.reportDetails ? `model=flat, sdk=${options.sdkRoot}, ` +
             `root=${options.lifecycleRootOnly ? 'lifecycle-only' : 'all'}, ` : '') +
-        `timeout=${options.timeoutMs}ms`
+        `timeout=${options.timeoutMs}ms, heap=${options.heapMb}MiB`
     );
 
     selected.forEach((metadataItem, index) => {
@@ -647,6 +693,7 @@ function runParent(options: Options): void {
         const child = spawnSync(
             process.execPath,
             [
+                `--max-old-space-size=${options.heapMb}`,
                 viteNodePath,
                 scriptPath,
                 '--worker-project', metadataItem.name,
@@ -667,10 +714,6 @@ function runParent(options: Options): void {
                 // termination semantics and cannot be intercepted by the worker.
                 killSignal: 'SIGKILL',
                 maxBuffer: 16 * 1024 * 1024,
-                env: {
-                    ...process.env,
-                    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --max-old-space-size=8192`.trim(),
-                },
             }
         );
 
@@ -684,17 +727,23 @@ function runParent(options: Options): void {
                 record.error = `Timed out after ${options.timeoutMs}ms`;
                 record.totalTimeMs = options.timeoutMs;
             } else {
-                record.error = child.error?.message ??
-                    child.stderr?.trim() ??
-                    `Worker exited with status ${child.status ?? 'signal'}`;
+                record.error = child.stderr?.trim() || child.error?.message ||
+                    `Worker exited with status ${child.status ?? child.signal ?? 'unknown'}`;
             }
         }
         fs.rmSync(resultPath, { force: true });
         report.projects.push(record);
         updateSummary(report);
-        if (options.outputPath) {
-            writeJsonAtomic(options.outputPath, reportView(report, options));
+        if (options.projectReportDir) {
+            writeJsonAtomic(path.join(options.projectReportDir, metadataItem.name, 'report.json'), {
+                schemaVersion: report.schemaVersion,
+                analysisKind: report.analysisKind,
+                settings: report.settings,
+                projectMetadata: metadataItem,
+                result: record,
+            });
         }
+        writeBatchReport(report, options);
         console.log(
             `  ${record.status.toUpperCase()} diagnostics=${record.diagnosticCount} ` +
             `time=${record.totalTimeMs}ms` +
@@ -709,10 +758,8 @@ function runParent(options: Options): void {
 
     report.completed = true;
     updateSummary(report);
-    if (options.outputPath) {
-        writeJsonAtomic(options.outputPath, reportView(report, options));
-        console.log(`Report written to: ${options.outputPath}`);
-    }
+    writeBatchReport(report, options);
+    if (options.outputPath) console.log(`Report written to: ${options.outputPath}`);
     console.log('Nullness real-project summary:');
     console.log(JSON.stringify(reportView(report, options).summary, null, 2));
     if (report.summary.failedProjects > 0 || report.summary.timedOutProjects > 0) {

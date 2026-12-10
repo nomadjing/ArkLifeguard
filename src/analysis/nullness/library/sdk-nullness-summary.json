@@ -2,6 +2,16 @@
   "schemaVersion": 2,
   "methods": [
     {
+      "signature": "@applications_camera/common/src/main/ets/function/videoresolution/VideoResolutionOperation.ts: VideoResolutionOperation.[static]getPreviewProfile(@applications_camera/common/src/main/ets/component/settingview/SettingFuncDialogItemIndex.ts: SettingFuncDialogItemIndex, @ohosSdk/api/@ohos.multimedia.camera.d.ts: camera.CameraPosition, @applications_camera/common/src/main/ets/mode/ModeType.ts: ModeType, boolean)",
+      "returnNullness": "unknown",
+      "evidence": "Preview profile availability depends on runtime device capabilities, mode and resolution. The default analysis generates no nullish return fact."
+    },
+    {
+      "signature": "@applications_camera/common/src/main/ets/function/aspectratio/AspectRatioOperation.ts: AspectRatioOperation.[static]getPreviewProfile(@applications_camera/common/src/main/ets/component/settingview/SettingFuncDialogItemIndex.ts: SettingFuncDialogItemIndex, @ohosSdk/api/@ohos.multimedia.camera.d.ts: camera.CameraPosition, @applications_camera/common/src/main/ets/mode/ModeType.ts: ModeType)",
+      "returnNullness": "unknown",
+      "evidence": "Preview profile availability depends on runtime device capabilities, mode and resolution. The default analysis generates no nullish return fact."
+    },
+    {
       "signature": "@built-in/lib.es5.d.ts: NumberConstructor.create(any)",
       "returnNullness": "non-null",
       "evidence": "Number(value) returns a numeric primitive on normal completion, including NaN; coercion may throw."
@@ -24,13 +34,14 @@
     {
       "signature": "@built-in/lib.es2015.collection.d.ts: Map.get(K)",
       "returnNullness": "maybe-nullish",
-      "semantics": "map-get",
-      "evidence": "Map.get returns V or undefined when the key is absent. Exclude null only when the receiver's resolved value type V excludes null; uncertain types retain the conservative nullish result. Key presence and prior writes are not tracked."
+      "semantics": "container-read",
+      "evidence": "Map.get generates a fact only for a proven missing key or an explicitly nullish stored value."
     },
     {
       "signature": "@built-in/lib.es2015.core.d.ts: Array.find(@built-in/lib.es2015.core.d.ts: Array.%AM0(void, T, number, T[]), any)",
       "returnNullness": "maybe-nullish",
-      "evidence": "Array.find may miss or return a null/undefined element. Predicate callback execution is not modeled."
+      "semantics": "container-read",
+      "evidence": "Array.find generates an undefined fact for a proven empty array."
     },
     {
       "signature": "@built-in/lib.es2015.collection.d.ts: Map.has(K)",

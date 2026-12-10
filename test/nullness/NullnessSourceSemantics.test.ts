@@ -141,7 +141,9 @@ describe('nullness source recovery regressions', () => {
         'preservedFieldSnapshot', 'arrayGuardWithNestedComparison',
         'preservedSnapshotArgument', 'compoundFieldGuard', 'castOptionalProperty',
         'typeofOptionalProperty', 'continueAfterNullGuard', 'guardedWidthAssignment', 'guardedSwitchReceiver',
-        'reversePropertyGuard', 'earlyExitPropertyGuard', 'earlyExitCompoundGuard'])(
+        'reversePropertyGuard', 'earlyExitPropertyGuard', 'earlyExitCompoundGuard', 'mapGuardInLoop', 'mapFalseGuard',
+        'guardedReturnForUri', 'omittedReturnFlag',
+        'mapGuardThenUnknownCall'])(
         'does not report protected access in %s', name => {
         const method = scene.getMethods().find(method => method.getName() === name)!;
         const problem = new NullnessProblem(method.getCfg()!.getStartingStmt(), method);
@@ -153,11 +155,10 @@ describe('nullness source recovery regressions', () => {
         'arbitraryPredicateStillNull', 'staleTypeofStillNull', 'explicitPredicateComparisonStillNull',
         'sameNamedPredicateStillNull', 'mixedIndexedAccesses', 'explicitReturnToString',
         'nullOnlyFallbackStillUndefined', 'unguardedCalleeArgument', 'mapGuardThenDelete',
-        'nullableFieldSnapshot', 'mapGuardInLoop', 'nullableSnapshotArgument', 'mapFalseGuard',
-        'mapGuardThenUnknownCall', 'staleSnapshotGuardStillNull',
+        'nullableFieldSnapshot', 'nullableSnapshotArgument', 'staleSnapshotGuardStillNull',
         'compoundFieldGuardThenMutation', 'castUnprotectedProperty', 'staleSwitchReceiver',
         'explicitFalsyComparisonStillUndefined', 'nullablePropertyComparison',
-        'mutatedPropertyGuard'])('retains a null dereference in %s', name => {
+        'mutatedPropertyGuard', 'unguardedReturnForUri', 'reassignedGuardedReturnForUri', 'trueReturnFlag'])('retains a null dereference in %s', name => {
         const method = scene.getMethods().find(method => method.getName() === name)!;
         const problem = new NullnessProblem(method.getCfg()!.getStartingStmt(), method);
         new NullnessSolver(problem, scene).solve();

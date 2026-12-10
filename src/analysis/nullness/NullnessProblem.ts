@@ -329,7 +329,8 @@ export class NullnessProblem extends DataflowProblem<NullnessFact> {
                         srcStmt instanceof ArkReturnStmt
                         ? problem.getLiteralNullnessKind(srcStmt.getOp())
                         : null;
-                    if (returnedKind && problem.isTrackableAccessPath(returnTargetPath)) {
+                    if (returnedKind && problem.isTrackableAccessPath(returnTargetPath) &&
+                        !problem.sourceSemantics.excludesGuardedReturn(srcStmt, callStmt)) {
                         result.add(NullnessFact.create(
                             returnTargetPath,
                             returnedKind,

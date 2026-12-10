@@ -1,18 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { AliasType, ArkAssignStmt, ArkCastExpr, ArkInstanceFieldRef, ArkInstanceInvokeExpr,
-    ArrayType, BooleanType, ClassType, FunctionType, Local, NumberType, StringType,
-    UnionType, UndefinedType, NullConstant, UndefinedConstant, type Stmt, type Type } from '../../../adapter/arkanalyzer';
+import { ArkArrayRef, ArkAssignStmt, ArkInstanceFieldRef, NullConstant, UndefinedConstant,
+    type Stmt } from '../../../adapter/arkanalyzer';
 import { NullnessAccessPath, NullnessFact, NullnessKind, NullnessOriginKind } from '../NullnessFact';
 import { tryRenderArkType } from '../ArkAnalyzerCompatibility';
+import { ContainerReadEvidence } from './ContainerReadEvidence';
 import type { NullnessLibrarySummary } from './NullnessLibrarySummary';
 
 interface SignatureModel {
     signature: string;
-    returnNullness: 'non-null' | NullnessKind;
+    returnNullness: 'non-null' | 'unknown' | NullnessKind;
     evidence: string;
     predicate?: 'array';
-    semantics?: 'json-parse' | 'map-get';
+    semantics?: 'json-parse' | 'container-read';
 }
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'sdk-nullness-summary.json'), 'utf8')) as {
@@ -30,6 +30,7 @@ export function isModeledArrayPredicate(signature: { toString(): string }): bool
 /** Only reviewed complete signatures own a call. Unresolved signatures never inherit a model. */
 export class SdkSignatureSummary implements NullnessLibrarySummary {
     readonly id = 'sdk-signature';
+    private readonly containers = new ContainerReadEvidence();
     private readonly calls = new WeakMap<Stmt, SignatureModel | null>();
 
     private model(stmt: Stmt): SignatureModel | undefined {
@@ -43,11 +44,20 @@ export class SdkSignatureSummary implements NullnessLibrarySummary {
 
     matches(stmt: Stmt): boolean { return this.model(stmt) !== undefined; }
 
+    suppressesLiteralReturns(stmt: Stmt): boolean {
+        return this.model(stmt)?.returnNullness === 'unknown';
+    }
+
     getFieldReadFacts(stmt: Stmt): Set<NullnessFact> {
-        if (!(stmt instanceof ArkAssignStmt) || !(stmt.getRightOp() instanceof ArkInstanceFieldRef)) return new Set();
-        const field = stmt.getRightOp() as ArkInstanceFieldRef;
+        if (!(stmt instanceof ArkAssignStmt)) return new Set();
+        const field = stmt.getRightOp();
+        if (field instanceof ArkArrayRef) {
+            const kind = this.containers.get(stmt);
+            return kind ? this.containerFact(stmt, kind) : new Set();
+        }
+        if (!(field instanceof ArkInstanceFieldRef)) return new Set();
         const model = fields.get(field.getFieldSignature().toString());
-        if (!model || model.returnNullness === 'non-null') return new Set();
+        if (!model || (model.returnNullness === 'non-null' || model.returnNullness === 'unknown')) return new Set();
         return new Set([NullnessFact.create(NullnessAccessPath.fromValue(stmt.getLeftOp()), model.returnNullness, {
             kind: NullnessOriginKind.LibraryModel, stmt, description: model.evidence,
         })]);
@@ -56,14 +66,14 @@ export class SdkSignatureSummary implements NullnessLibrarySummary {
     getCallToReturnFacts(stmt: Stmt, fact: NullnessFact): Set<NullnessFact> {
         const model = this.model(stmt);
         if (!fact.isZeroFact() || !(stmt instanceof ArkAssignStmt) || !model ||
-            model.returnNullness === 'non-null') return new Set();
+            (model.returnNullness === 'non-null' || model.returnNullness === 'unknown')) return new Set();
         const accessPath = NullnessAccessPath.fromValue(stmt.getLeftOp());
         if (accessPath.isEmpty()) return new Set();
-        let kind = model.returnNullness;
-        if (model.semantics === 'map-get' && this.hasNonNullMapValues(stmt)) {
-            // Missing keys still return undefined, even when V excludes null.
-            kind = NullnessKind.MaybeUndefined;
+        if (model.semantics === 'container-read') {
+            const kind = this.containers.get(stmt);
+            return kind ? this.containerFact(stmt, kind) : new Set();
         }
+        let kind = model.returnNullness;
         if (model.semantics === 'json-parse') {
             const reviver = stmt.getInvokeExpr()!.getArgs()[1];
             // ECMA-262 JSON.parse: only a callable reviver can produce undefined.
@@ -78,42 +88,11 @@ export class SdkSignatureSummary implements NullnessLibrarySummary {
         })]);
     }
 
-    private hasNonNullMapValues(stmt: Stmt): boolean {
-        const invoke = stmt.getInvokeExpr();
-        if (!(invoke instanceof ArkInstanceInvokeExpr)) return false;
-        let receiver = invoke.getBase();
-        const locals = new Set<Local>();
-        while (!locals.has(receiver)) {
-            locals.add(receiver);
-            const definition = receiver.getDeclaringStmt();
-            if (!(definition instanceof ArkAssignStmt)) break;
-            const value = definition.getRightOp();
-            // A cast can erase a nullable value type; do not trust it as evidence.
-            if (value instanceof ArkCastExpr) return false;
-            if (!(value instanceof Local)) break;
-            receiver = value;
-        }
-        const unwrap = (type: Type, visited = new Set<Type>()): Type | undefined => {
-            if (visited.has(type)) return undefined;
-            visited.add(type);
-            return type instanceof AliasType ? unwrap(type.getOriginalType(), visited) : type;
-        };
-        const map = unwrap(invoke.getBase().getType());
-        if (!(map instanceof ClassType) || map.getClassSignature().toString() !==
-            invoke.getMethodSignature().getDeclaringClassSignature().toString()) return false;
-        const value = map.getRealGenericTypes()?.[1];
-        if (!value) return false;
-        const excludesNull = (type: Type, visited = new Set<Type>()): boolean => {
-            if (visited.has(type)) return false;
-            visited.add(type);
-            if (type instanceof AliasType) return excludesNull(type.getOriginalType(), visited);
-            if (type instanceof UnionType) return type.getTypes().length > 0 &&
-                type.getTypes().every(member => excludesNull(member, new Set(visited)));
-            // Unresolved/any/generic types do not prove the absence of null.
-            return type instanceof ClassType || type instanceof ArrayType || type instanceof FunctionType ||
-                type instanceof StringType || type instanceof NumberType || type instanceof BooleanType ||
-                type instanceof UndefinedType;
-        };
-        return excludesNull(value);
+    private containerFact(stmt: ArkAssignStmt, kind: NullnessKind): Set<NullnessFact> {
+        const accessPath = NullnessAccessPath.fromValue(stmt.getLeftOp());
+        if (accessPath.isEmpty()) return new Set();
+        return new Set([NullnessFact.create(accessPath, kind, {
+            kind: NullnessOriginKind.LibraryModel, stmt, description: 'Known nullish container read.',
+        })]);
     }
 }
