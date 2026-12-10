@@ -3,6 +3,8 @@ import {
     addCfg2Stmt,
     ArkAssignStmt,
     ArkAliasTypeDefineStmt,
+    ArkArrayRef,
+    ArkInstanceFieldRef,
     ArkCaughtExceptionRef,
     ArkFile,
     ArkIfStmt,
@@ -69,8 +71,8 @@ export class CfgIndex {
         return Array.from(this.stmtSuccessors.get(stmt)?.normal ?? []);
     }
 
-    getExceptionalSuccessors(stmt: Stmt): readonly Stmt[] {
-        return this.mayThrow(stmt) ? this.getExceptionHandlers(stmt) : [];
+    getExceptionalSuccessors(stmt: Stmt, throwsForFact = false): readonly Stmt[] {
+        return (throwsForFact || this.mayThrow(stmt)) ? this.getExceptionHandlers(stmt) : [];
     }
 
     getHandlerContinuation(handler: Stmt): Stmt {
@@ -102,6 +104,11 @@ export class CfgIndex {
         // A real callee throw must still find the caller's catch even when the
         // call itself has no declared pre-entry failure.
         return this.getExceptionHandlers(call);
+    }
+
+    private canHaveExceptionHandler(stmt: Stmt): boolean {
+        return this.mayThrow(stmt) || !!stmt.getInvokeExpr() || stmt.getUses().some(use =>
+            use instanceof ArkInstanceFieldRef || use instanceof ArkArrayRef);
     }
 
     private getExceptionHandlers(stmt: Stmt): readonly Stmt[] {
@@ -149,7 +156,7 @@ export class CfgIndex {
             } else {
                 for (const successor of normalBlockSuccessors) normal.add(successor);
             }
-            if (this.mayThrow(stmt) || stmt.getInvokeExpr()) {
+            if (exceptionalBlockSuccessors.size > 0 && this.canHaveExceptionHandler(stmt)) {
                 for (const successor of exceptionalBlockSuccessors) exceptional.add(successor);
             }
             this.stmtSuccessors.set(stmt, { normal, exceptional });
@@ -204,7 +211,7 @@ export class CfgIndex {
                 for (const stmt of block.getStmts()) {
                     if (!indexedStatements.has(stmt) || protectedStatements.has(stmt)) continue;
                     protectedStatements.add(stmt);
-                    if (this.mayThrow(stmt) || stmt.getInvokeExpr()) {
+                    if (this.canHaveExceptionHandler(stmt)) {
                         this.stmtSuccessors.get(stmt)!.exceptional = new Set([handler]);
                     }
                 }
@@ -219,7 +226,7 @@ export class CfgIndex {
             if (!handler) return;
             for (const block of trap.getCatchBlocks()) {
                 for (const stmt of block.getStmts()) {
-                    if ((this.mayThrow(stmt) || stmt.getInvokeExpr()) && this.getExceptionHandlers(stmt).length === 0) {
+                    if (this.canHaveExceptionHandler(stmt) && this.getExceptionHandlers(stmt).length === 0) {
                         this.stmtSuccessors.get(stmt)!.exceptional.add(handler);
                     }
                 }
@@ -238,7 +245,7 @@ export class CfgIndex {
             }
             if (inherited.size === 0) continue;
             for (const stmt of syntheticCopies) {
-                if (!this.mayThrow(stmt) && !stmt.getInvokeExpr()) continue;
+                if (!this.canHaveExceptionHandler(stmt)) continue;
                 const successors = this.stmtSuccessors.get(stmt);
                 if (!successors) continue;
                 for (const target of inherited) successors.exceptional.add(target);

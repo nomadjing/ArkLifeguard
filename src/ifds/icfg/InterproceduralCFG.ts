@@ -28,8 +28,8 @@ export class InterproceduralCFG {
         return this.cfgIndex.getNormalSuccessors(stmt);
     }
 
-    getExceptionalSuccessors(stmt: Stmt): readonly Stmt[] {
-        return this.cfgIndex.getExceptionalSuccessors(stmt);
+    getExceptionalSuccessors(stmt: Stmt, throwsForFact = false): readonly Stmt[] {
+        return this.cfgIndex.getExceptionalSuccessors(stmt, throwsForFact);
     }
 
     getHandlerContinuation(handler: Stmt): Stmt {

@@ -255,7 +255,8 @@ export class DataflowSolver<D> {
         const start = edge.edgeStart;
         const end = edge.edgeEnd;
 
-        const normalChildren = end.node instanceof ArkThrowStmt
+        const throwsForFact = this.problem.mayThrowForFact(end.node, end.fact);
+        const normalChildren = (throwsForFact || end.node instanceof ArkThrowStmt)
             ? []
             : this.icfg.getNormalSuccessors(end.node);
         for (const stmt of [...normalChildren].reverse()) {
@@ -268,7 +269,7 @@ export class DataflowSolver<D> {
             }
         }
 
-        const exceptionalChildren = this.icfg.getExceptionalSuccessors(end.node);
+        const exceptionalChildren = this.icfg.getExceptionalSuccessors(end.node, throwsForFact);
         for (const handler of [...exceptionalChildren].reverse()) {
             const handlerTarget = this.icfg.getHandlerContinuation(handler);
             const flowFunction = this.problem.getExceptionalFlowFunction(end.node, handler);
@@ -277,7 +278,7 @@ export class DataflowSolver<D> {
             }
         }
 
-        if (this.icfg.mayThrow(end.node) && exceptionalChildren.length === 0) {
+        if ((throwsForFact || this.icfg.mayThrow(end.node)) && exceptionalChildren.length === 0) {
             const flow = this.problem.getExceptionalExitFlowFunction(end.node);
             for (const fact of flow.getDataFacts(end.fact)) {
                 this.processExceptionalExit(start, new PathEdgePoint(end.node, fact));
@@ -292,8 +293,10 @@ export class DataflowSolver<D> {
         const handlers = this.icfg.getExceptionalReturnSitesOfCallAt(callEdgePoint.node);
         if (!returnSite && handlers.length === 0) return;
         const invokeStmt = callEdgePoint.node;
+        const throwsForFact = this.problem.mayThrowForFact(invokeStmt, callEdgePoint.fact);
+        const mayThrow = throwsForFact || this.icfg.mayThrow(invokeStmt);
         const callees = this.icfg.getCalleesOfCallAt(invokeStmt);
-        for (const callee of callees) {
+        for (const callee of throwsForFact ? [] : callees) {
             const callFlowFunc = this.problem.getCallFlowFunction(invokeStmt, callee);
             if (!callee.getCfg()) {
                 continue;
@@ -305,7 +308,7 @@ export class DataflowSolver<D> {
                 this.callNodeFactPropagate(edge, firstStmt, fact, returnSite ?? undefined);
             }
         }
-        if (returnSite) {
+        if (returnSite && !throwsForFact) {
             const callToReturnflowFunc = this.problem.getCallToReturnFlowFunction(edge.edgeEnd.node, returnSite, callees);
             const set = callToReturnflowFunc.getDataFacts(callEdgePoint.fact);
             for (const fact of set) {
@@ -318,7 +321,7 @@ export class DataflowSolver<D> {
         // Explicit throws in project bodies arrive through exceptional summaries.
         for (const handler of handlers) {
             const handlerTarget = this.icfg.getHandlerContinuation(handler);
-            if (this.icfg.mayThrow(callEdgePoint.node)) {
+            if (mayThrow) {
                 const exceptionalFlow = this.problem.getCallToExceptionalReturnFlowFunction(callEdgePoint.node, handler, callees);
                 for (const fact of exceptionalFlow.getDataFacts(callEdgePoint.fact)) {
                     this.propagate(new PathEdge(start, new PathEdgePoint(handlerTarget, fact)));
@@ -327,7 +330,7 @@ export class DataflowSolver<D> {
             this.replayCallSummaries(start, callEdgePoint, handlerTarget);
         }
 
-        if (handlers.length === 0 && this.icfg.mayThrow(callEdgePoint.node)) {
+        if (handlers.length === 0 && mayThrow) {
             const flow = this.problem.getExceptionalExitFlowFunction(callEdgePoint.node);
             for (const fact of flow.getDataFacts(callEdgePoint.fact)) {
                 this.processExceptionalExit(start, new PathEdgePoint(callEdgePoint.node, fact));

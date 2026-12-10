@@ -24,6 +24,9 @@ export abstract class DataflowProblem<D> {
 
     abstract getCallToReturnFlowFunction(srcStmt: Stmt, tgtStmt: Stmt, callees?: ReadonlySet<ArkMethod>): FlowFunction<D>;
 
+    /** Recognize an exceptional edge justified by a particular fact. */
+    mayThrowForFact(_stmt: Stmt, _fact: D): boolean { return false; }
+
     /** Transfer facts from a throwing statement to a handler in the same method. */
     getExceptionalFlowFunction(_srcStmt: Stmt, _handlerStmt: Stmt): FlowFunction<D> {
         return this.identityFlowFunction();
