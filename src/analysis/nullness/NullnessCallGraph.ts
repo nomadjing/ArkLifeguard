@@ -21,7 +21,7 @@ export function createArkUiSynchronousCallbackModel(scene: Scene): SynchronousCa
     };
 }
 
-/** Nullness analyzes verified synchronous execution and isolated async activations. */
+/** Nullness follows verified synchronous execution. */
 export function createNullnessInterproceduralCFG(
     scene: Scene,
     reuseCfgIndex = false

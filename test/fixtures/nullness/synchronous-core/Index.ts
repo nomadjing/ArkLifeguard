@@ -9,27 +9,8 @@ export function reversedOptionalCalls(): void {
 }
 export function optionalCallOnly(): void { const value = absentNode()?.items; }
 export function jsonNull(): void { const value = JSON.parse('null'); value.map(() => 1); }
-export function guardedJson(): void { const value = JSON.parse('null'); if (value) value.map(() => 1); }
 export function jsonUndefined(): void { const value = JSON.stringify(undefined); value!.trim(); }
-export function jsonNullGuard(text: string): void {
-    const value = JSON.parse(text); if (value === null) return; value.field;
-}
-export function jsonUndefinedReviver(text: string): void {
-    const value = JSON.parse(text, undefined); if (value === null) return; value.field;
-}
-export function jsonNullReviver(text: string): void {
-    // @ts-expect-error ECMAScript accepts a non-callable reviver and ignores it.
-    const value = JSON.parse(text, null); if (value === null) return; value.field;
-}
-export function jsonCallableReviver(text: string): void {
-    const value = JSON.parse(text, () => undefined); if (value === null) return; value.field;
-}
-export function jsonNullStillUnsafe(text: string): void {
-    const value = JSON.parse(text); if (value === undefined) return; value.field;
-}
-export function jsonRoundtripToNull(): void {
-    const value = JSON.parse(JSON.stringify({ toJSON() { return null; } })); value.field;
-}
+export function jsonUnvalidatedText(text: string): void { JSON.parse(text).field; }
 export function stringApis(): void { ' value '.trim().split(',').slice(); }
 function identity(value: Account | null): Account | null { return value; }
 export function returnedParameter(): void { identity(null)!.touch(); }
@@ -187,4 +168,36 @@ export function nestedSavedThenChanged(): void {
     const saved = holder.selected;
     holder.state = undefined;
     if (saved) holder.selected!.touch();
+}
+
+function nullableRecord() {
+    return Math.random() > 0.5 ? null : {
+        first: () => 1,
+        second: () => 2,
+        inCatch: 3,
+    };
+}
+
+export function repeatedDereference(): void {
+    const parsed = nullableRecord();
+    parsed!.first;
+    parsed!.second;
+}
+export function dereferenceCatch(): void {
+    const parsed = nullableRecord();
+    try {
+        parsed!.first;
+        parsed!.second;
+    } catch {
+        parsed!.inCatch;
+    }
+}
+export function methodDereferenceCatch(): void {
+    const parsed = nullableRecord();
+    try {
+        parsed!.first();
+        parsed!.second();
+    } catch {
+        parsed!.inCatch;
+    }
 }

@@ -8,11 +8,12 @@
   },
   "nullness": {
     "maxAccessPathLength": 5,
-    "maxPropagationDepth": 40,
-    "standaloneMaxPropagationDepth": 100,
+    "maxPropagationDepth": 16,
+    "standaloneMaxPropagationDepth": 16,
     "recursiveSccWidening": true,
     "recursiveSccAccessPathLength": 2,
     "largeProjectWideningThreshold": 5000,
-    "largeProjectAccessPathLength": 2
+    "largeProjectAccessPathLength": 2,
+    "largeProjectMaxPropagationDepth": 4
   }
 }

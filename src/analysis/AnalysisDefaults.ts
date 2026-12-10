@@ -52,6 +52,10 @@ export const analysisDefaults = {
         recursiveSccAccessPathLength: readPositiveInteger(nullness.recursiveSccAccessPathLength, 'nullness.recursiveSccAccessPathLength'),
         largeProjectWideningThreshold: readPositiveInteger(nullness.largeProjectWideningThreshold, 'nullness.largeProjectWideningThreshold'),
         largeProjectAccessPathLength: readPositiveInteger(nullness.largeProjectAccessPathLength, 'nullness.largeProjectAccessPathLength'),
+        largeProjectMaxPropagationDepth: readPositiveInteger(
+            nullness.largeProjectMaxPropagationDepth,
+            'nullness.largeProjectMaxPropagationDepth'
+        ),
     },
 } as const;
 

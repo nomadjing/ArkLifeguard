@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { ArkArrayRef, ArkAssignStmt, ArkInstanceFieldRef, NullConstant, UndefinedConstant,
-    type Stmt } from '../../../adapter/arkanalyzer';
+import { ArkArrayRef, ArkAssignStmt, ArkInstanceFieldRef, type Stmt } from '../../../adapter/arkanalyzer';
 import { NullnessAccessPath, NullnessFact, NullnessKind, NullnessOriginKind } from '../NullnessFact';
 import { tryRenderArkType } from '../ArkAnalyzerCompatibility';
 import { ContainerReadEvidence } from './ContainerReadEvidence';
@@ -12,7 +11,7 @@ interface SignatureModel {
     returnNullness: 'non-null' | 'unknown' | NullnessKind;
     evidence: string;
     predicate?: 'array';
-    semantics?: 'json-parse' | 'container-read';
+    semantics?: 'container-read';
 }
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'sdk-nullness-summary.json'), 'utf8')) as {
@@ -73,17 +72,7 @@ export class SdkSignatureSummary implements NullnessLibrarySummary {
             const kind = this.containers.get(stmt);
             return kind ? this.containerFact(stmt, kind) : new Set();
         }
-        let kind = model.returnNullness;
-        if (model.semantics === 'json-parse') {
-            const reviver = stmt.getInvokeExpr()!.getArgs()[1];
-            // ECMA-262 JSON.parse: only a callable reviver can produce undefined.
-            // Do not infer non-callability from broad/possibly unresolved ArkIR types.
-            // Invalid JSON throws; these are normal-return facts, not exception values.
-            if (!reviver || reviver instanceof UndefinedConstant || reviver instanceof NullConstant) {
-                kind = NullnessKind.MaybeNull;
-            }
-        }
-        return new Set([NullnessFact.create(accessPath, kind, {
+        return new Set([NullnessFact.create(accessPath, model.returnNullness, {
             kind: NullnessOriginKind.LibraryModel, stmt, description: model.evidence,
         })]);
     }

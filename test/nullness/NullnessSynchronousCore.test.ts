@@ -61,11 +61,23 @@ describe('nullness synchronous core', () => {
             const text = definition.getCfg()!.getDeclaringMethod().getDeclaringArkFile().getCode().split('\n')[position.getFirstLine() - 1];
             expect(text.slice(position.getLastCol() - 1).trimStart().startsWith('!')).toBe(true);
         });
-    it.each(['optionalCallOnly', 'guardedJson', 'stringApis', 'jsonNullGuard', 'jsonUndefinedReviver', 'jsonNullReviver'])('keeps protected API access safe in %s', name => {
-        expect(analyze(name).diagnostics).toHaveLength(0);
+    it.each(['jsonNull', 'jsonUndefined', 'jsonUnvalidatedText'])(
+        'does not infer nullish results from JSON in %s', name => {
+            expect(analyze(name).diagnostics).toHaveLength(0);
+        });
+
+    it.each([
+        ['repeatedDereference', ['parsed!.first']],
+        ['dereferenceCatch', ['parsed!.first', 'parsed!.inCatch']],
+        ['methodDereferenceCatch', ['parsed!.first()', 'parsed!.inCatch']],
+    ] as const)('stops the null fact on the normal successor in %s', (name, uses) => {
+        const snippets = analyze(name).diagnostics.map(d => d.dereferenceStmt.getOriginalText());
+        expect(snippets).toHaveLength(uses.length);
+        for (const use of uses) expect(snippets.some(text => text?.includes(use))).toBe(true);
     });
-    it.each(['jsonNull', 'jsonUndefined', 'jsonCallableReviver', 'jsonNullStillUnsafe', 'jsonRoundtripToNull'])('retains explicit nullable API evidence in %s', name => {
-        expect(analyze(name).diagnostics.length).toBeGreaterThan(0);
+
+    it.each(['optionalCallOnly', 'stringApis'])('keeps protected API access safe in %s', name => {
+        expect(analyze(name).diagnostics).toHaveLength(0);
     });
     it.each(['guardedGetter', 'optionalGetter', 'flagGuard', 'guardedIteration', 'nestedGuarded', 'nestedReadMethod'])('proves the safe core case %s', name => {
         expect(analyze(name).diagnostics).toHaveLength(0);
@@ -87,10 +99,10 @@ describe('nullness synchronous core', () => {
         expect(analyze('synchronousForEachBody').diagnostics.length).toBeGreaterThan(0);
         expect(analyze('timerWrapper').diagnostics).toHaveLength(0);
     });
-    it('propagates verified await completion values without entering async callees synchronously', () => {
+    it('does not analyze async roots or synthesize async completion values', () => {
         const call = analyze('callsAsync');
-        expect(analyze('awaitedValue').diagnostics).toHaveLength(1);
-        expect(analyze('awaitedNullableOperand').diagnostics).toHaveLength(1);
+        expect(analyze('awaitedValue').diagnostics).toHaveLength(0);
+        expect(analyze('awaitedNullableOperand').diagnostics).toHaveLength(0);
         expect([...call.reached.keys()].some(stmt =>
             stmt.getCfg()?.getDeclaringMethod().getName() === 'asynchronous')).toBe(false);
     });
@@ -146,11 +158,11 @@ describe('nullness synchronous core', () => {
         }
     });
 
-    it('recognizes the inspected ArkTS JSON alias signature without a namespace fallback', () => {
+    it('does not model the ArkTS JSON alias signature', () => {
         const model = new SdkSignatureSummary();
         const key = '@ohosSdk/api/@ohos.util.json.d.ts: json.%dflt.parse(string, @ohosSdk/api/@ohos.util.json.d.ts: json.%dflt.[static]%dflt()#Transformer, @ohosSdk/api/@ohos.util.json.d.ts: json.ParseOptions)';
         const statement = (text: string) => ({ getInvokeExpr: () => ({ getMethodSignature: () => ({ toString: () => text }) }) });
-        expect(model.matches(statement(key) as never)).toBe(true);
+        expect(model.matches(statement(key) as never)).toBe(false);
         expect(model.matches(statement(key.replaceAll('@ohosSdk/', '@business/')) as never)).toBe(false);
     });
 });

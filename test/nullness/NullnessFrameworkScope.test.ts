@@ -15,7 +15,7 @@ describe('framework-dependent diagnostic scope', () => {
         const sinks = result.diagnostics.map(d => d.dereferenceStmt.getOriginalText() ?? '');
         expect(result.diagnostics.some(d => d.sourceStmt.getCfg()?.getDeclaringMethod().getName() === '%instInit')).toBe(false);
         expect(sinks.some(text => text.includes('local!.touch()'))).toBe(true);
-        expect(sinks.some(text => text.includes('callbackLocal!.touch()'))).toBe(true);
+        expect(sinks.some(text => text.includes('callbackLocal!.touch()'))).toBe(false);
         expect(sinks.some(text => text.includes('this.account!.touch()'))).toBe(true);
     });
 });

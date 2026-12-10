@@ -7,7 +7,7 @@ struct FrameworkScope {
   aboutToAppear(): void {
     external(() => {
       const callbackLocal: Account | null = null
-      callbackLocal!.touch() // callback-local check, no registration-time execution assumption
+      callbackLocal!.touch() // external registration is outside synchronous nullness scope
     })
   }
   build() {

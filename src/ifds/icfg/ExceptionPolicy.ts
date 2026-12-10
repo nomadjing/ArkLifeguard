@@ -1,8 +1,5 @@
 import {
-    ArkAssignStmt,
-    ArkAwaitExpr,
     ArkThrowStmt,
-    Local,
     type ArkFile,
     type ArkMethod,
     type Scene,
@@ -28,19 +25,6 @@ export class ExceptionPolicy {
     private computeMayThrow(stmt: Stmt): boolean {
         if (stmt instanceof ArkThrowStmt) return true;
         if (this.declaresThrows(stmt)) return true;
-        for (const expr of stmt.getExprs()) {
-            if (!(expr instanceof ArkAwaitExpr)) continue;
-            let promise = expr.getPromise();
-            const seen = new Set<Local>();
-            while (promise instanceof Local && !seen.has(promise)) {
-                seen.add(promise);
-                const declaration = promise.getDeclaringStmt();
-                if (!declaration) break;
-                if (this.declaresThrows(declaration)) return true;
-                if (!(declaration instanceof ArkAssignStmt)) break;
-                promise = declaration.getRightOp();
-            }
-        }
         return false;
     }
 

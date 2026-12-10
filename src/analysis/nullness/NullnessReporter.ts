@@ -85,6 +85,16 @@ export class NullnessReporter {
 
     constructor(private readonly options: NullnessReporterOptions) {}
 
+    isThrowingDereference(stmt: Stmt, fact: NullnessFact): boolean {
+        if (!fact.origin || (!mayBeNull(fact.kind) && !mayBeUndefined(fact.kind)) ||
+            fact.isApproximateEvidence() || stmt instanceof ArkIfStmt ||
+            this.isFrameworkInitializationDependent(fact)) return false;
+        return this.getStatementInfo(stmt).receivers.some(receiver =>
+            receiver.path.equals(fact.accessPath) &&
+            this.getSourceAccessMatches(stmt, receiver.path, receiver.member).some(access =>
+                !access.optional && !access.coercion && access.excluded === 0));
+    }
+
     checkDirectDereference(stmt: Stmt, fact: NullnessFact): void {
         if ((!mayBeNull(fact.kind) && !mayBeUndefined(fact.kind)) ||
             !fact.origin || typeof stmt.getUses !== 'function') {
@@ -326,16 +336,17 @@ export class NullnessReporter {
             )) return false;
         const info = this.getStatementInfo(stmt);
         const matches = this.getSourceAccessMatches(stmt, path, member, argumentIndex);
-        if (!matches.length) return true; // No precise source mapping: keep the IR evidence.
+        const isArkTs = info.location.filePath.endsWith('.ets');
+        if (!matches.length) return !isArkTs;
         const nullish = (mayBeNull(fact.kind) ? NULL : 0) | (mayBeUndefined(fact.kind) ? UNDEFINED : 0);
         // Compilable ArkTS requires narrowing, assertion or optional access for nullable types.
         // Keep that source contract; JS/TS, explicit API obligations and concrete nullable-return
-        // evidence retain their existing diagnostic policy. Missing source mapping stays conservative.
+        // evidence retain their diagnostic policy when an ArkTS source access is available.
         return matches.some(access => !access.optional && !access.coercion &&
             (nullish & ~access.excluded) !== 0 &&
             (argumentIndex !== undefined || access.asserted ||
                 fact.origin?.kind === NullnessOriginKind.NullableReturn ||
-                !info.location.filePath.endsWith('.ets')));
+                !isArkTs));
     }
 
     private getSourceAccessMatches(

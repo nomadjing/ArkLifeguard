@@ -2,11 +2,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { Scene, SceneConfig } from '../../src/adapter/arkanalyzer';
 import { NullnessAnalysisRunner } from '../../src/analysis/nullness';
-import { NullnessLibraryRegistry } from '../../src/analysis/nullness';
-import { NullnessSourceSemantics } from '../../src/analysis/nullness/NullnessSourceSemantics';
 
 describe('nullness supplemental root admission', () => {
-    it('collects callbacks only from reached call sites', () => {
+    it('does not admit a registered callback as an independent root', () => {
         const projectPath = path.resolve(
             __dirname,
             '../fixtures/nullness/callback-root-admission'
@@ -19,25 +17,11 @@ describe('nullness supplemental root admission', () => {
 
         const active = scene.getMethods().find(method =>
             method.getSignature().toString().includes('activeRegistration'))!;
-        const clean = scene.getMethods().find(method =>
-            method.getSignature().toString().includes('cleanRegistration'))!;
-        const runner = new NullnessAnalysisRunner(scene);
-        const roots = runner['getCallbackBodyRoots'](
-            [
-                ...active.getCfg()!.getStmts(),
-                ...clean.getCfg()!.getStmts(),
-            ],
-            NullnessLibraryRegistry.createDefault(scene),
-            new NullnessSourceSemantics()
-        );
-        const signatures = [...roots].map(method =>
-            method.getSignature().toString()
-        );
+        const result = new NullnessAnalysisRunner(scene).runWithDummyMain(active);
 
-        expect(signatures).toHaveLength(1);
-        expect(signatures[0]).toContain('activeRegistration');
-        expect(signatures.some(signature =>
-            signature.includes('inactiveRegistration')
-        )).toBe(false);
+        expect(result.success, result.error).toBe(true);
+        expect(result.diagnostics).toHaveLength(0);
+        expect([...result.reachedFacts.keys()].some(stmt =>
+            stmt.getCfg()?.getDeclaringMethod().isAnonymousMethod())).toBe(false);
     });
 });

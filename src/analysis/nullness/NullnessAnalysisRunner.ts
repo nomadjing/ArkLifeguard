@@ -16,7 +16,6 @@
 import { Scene } from '../../adapter/arkanalyzer';
 import {
     AliasType,
-    FunctionType,
     ModifierType,
     NullConstant,
     NullType,
@@ -31,13 +30,9 @@ import {
 } from '../../adapter/arkanalyzer';
 import { ArkMethod } from '../../adapter/arkanalyzer';
 import {
-    getCallbackParameterLocal,
-    getProjectFunctionArgumentMethod,
-    isBuiltinPromiseInvoke,
-} from '../../utils/arkIR';
-import {
     createLifecycleModelCreator,
     LifecycleModelStatistics,
+    resolveLifecycleDispatchModel,
 } from '../../lifecycle';
 import {
     AbilityLifecycleStage,
@@ -45,7 +40,7 @@ import {
     DEFAULT_LIFECYCLE_CONFIG,
     LifecycleModelConfig,
 } from '../../lifecycle';
-import { NullnessAccessPath, NullnessFact } from './NullnessFact';
+import { NullnessFact } from './NullnessFact';
 import {
     NullDereferenceDiagnostic,
     NullnessAnalysisConfig,
@@ -110,6 +105,8 @@ export const NULLNESS_LIFECYCLE_ORDER: AbilityLifecycleMethodStage[] =
             ? [stage, AbilityLifecycleStage.FOREGROUND]
             : [stage]
     );
+
+const LIFECYCLE_ROOT_SPLIT_THRESHOLD = 32;
 
 /** Runs nullness analysis from the lifecycle-aware DummyMain entry point. */
 export class NullnessAnalysisRunner {
@@ -188,7 +185,7 @@ export class NullnessAnalysisRunner {
                 NullnessLibraryRegistry.createDefault(this.scene);
             const sourceSemantics = new NullnessSourceSemantics();
             const metadata = new NullnessMetadataCache(libraryRegistry, sourceSemantics);
-            const problem = new NullnessProblem(
+            const configProblem = new NullnessProblem(
                 entryStmt,
                 dummyMain,
                 this.config.problem,
@@ -196,95 +193,72 @@ export class NullnessAnalysisRunner {
                 sourceSemantics,
                 metadata
             );
-            const supplementalRoots = new Set<ArkMethod>();
-            for (const method of this.getProjectAsyncBodyRoots(dummyMain)) {
-                supplementalRoots.add(method);
-            }
-            if (this.config.analyzeModuleInitializers !== false) {
-                const moduleInitializers = this.getNullishModuleInitializers(
-                    dummyMain,
-                    libraryRegistry,
-                    sourceSemantics
-                );
-                for (const method of moduleInitializers) {
-                    supplementalRoots.add(method);
-                }
-            }
-            // Keep independent roots in independent solver instances. A unified
-            // solver retains every contextual PathEdge from every root until the
-            // last root finishes, which makes large projects peak at the sum of
-            // all root-state spaces. Sequential roots preserve the same union of
-            // diagnostics/reached facts while allowing contextual edges to die.
-            // The scene is fixed during this run; share SCC membership across independent roots.
-            const recursiveMethods = problem.getConfig().recursiveSccWidening
+            const supplementalRoots = this.config.analyzeModuleInitializers === false
+                ? []
+                : this.getNullishModuleInitializers(dummyMain, libraryRegistry, sourceSemantics);
+            const recursiveMethods = configProblem.getConfig().recursiveSccWidening
                 ? findRecursiveMethods(this.scene)
                 : undefined;
-            // All roots already belong to this fixed Scene. Reuse its CFG
-            // index within this run; call resolution is reset for each root.
             const icfg = createNullnessInterproceduralCFG(this.scene, true);
-            const solver = new NullnessSolver(problem, this.scene, {
-                collectStatistics: this.config.collectSolverStatistics,
-            }, recursiveMethods, icfg);
-            solver.solve();
-            onSolved?.(solver, 'lifecycle');
-            const mainStatistics = solver.getStatistics();
+            const lifecycleRoots = this.getLifecycleRoots(dummyMain);
+            const lifecycleProblemConfig = lifecycleRoots.length > 0
+                ? {
+                    ...this.config.problem,
+                    maxPropagationDepth: Math.min(
+                        this.config.problem?.maxPropagationDepth ??
+                            configProblem.getConfig().maxPropagationDepth,
+                        configProblem.getConfig().largeProjectMaxPropagationDepth
+                    ),
+                }
+                : this.config.problem;
+            const lifecycleStatistics: IFDSSolverStatistics[] = [];
             const supplementalStatistics: IFDSSolverStatistics[] = [];
             let supplementalRootCount = 0;
-            const diagnostics = [...problem.getNullDereferences()];
-            const reachedFacts = solver.getReachedFacts();
+            const diagnostics: NullDereferenceDiagnostic[] = [];
+            const reachedFacts = new Map<Stmt, NullnessFact[]>();
+            const reachedMethods = new Set<ArkMethod>();
+            for (const rootMethod of lifecycleRoots.length > 0
+                ? lifecycleRoots
+                : [dummyMain]) {
+                const rootCfg = rootMethod.getCfg();
+                const rootEntry = rootMethod === dummyMain
+                    ? entryStmt
+                    : rootCfg?.getStartingBlock()?.getStmts()[
+                        rootMethod.getParameters().length
+                    ] ?? rootCfg?.getStartingStmt();
+                if (!rootCfg || !rootEntry) continue;
+                const problem = new NullnessProblem(
+                    rootEntry,
+                    rootMethod,
+                    lifecycleProblemConfig,
+                    libraryRegistry,
+                    sourceSemantics,
+                    metadata
+                );
+                const solver = new NullnessSolver(problem, this.scene, {
+                    collectStatistics: this.config.collectSolverStatistics,
+                }, recursiveMethods, icfg);
+                solver.solve();
+                onSolved?.(solver, 'lifecycle');
+                const statistics = solver.getStatistics();
+                if (statistics) lifecycleStatistics.push({ ...statistics });
+                this.mergeDiagnostics(
+                    diagnostics,
+                    problem.getNullDereferences()
+                );
+                const rootReachedFacts = solver.getReachedFacts();
+                this.recordReachedMethods(rootReachedFacts, reachedMethods);
+                this.mergeReachedFacts(reachedFacts, rootReachedFacts);
+            }
+            const mainStatistics = this.aggregateSolverStatistics(
+                lifecycleStatistics
+            );
             const lifecycleReachedStatements = reachedFacts.size;
             const lifecycleReachedFacts = [...reachedFacts.values()].reduce(
                 (sum, facts) => sum + facts.length,
                 0
             );
-            // Inspect callback-local code without inventing registration -> synchronous
-            // execution, captured state, or event order. Promise fulfillment payloads are
-            // seeded only through getPromiseFulfillmentRoots.
-            const reachedMethods = new Set<ArkMethod>();
-            const reachedStatements = new Set<Stmt>();
-            this.recordReached(
-                reachedFacts,
-                reachedMethods,
-                reachedStatements
-            );
-            const pendingRoots = [...supplementalRoots];
-            const queuedRoots = new Set(pendingRoots);
-            const initialFactsByRoot = new Map<ArkMethod, NullnessFact[]>();
-            const enqueueRoot = (
-                method: ArkMethod,
-                initialFacts: readonly NullnessFact[] = []
-            ): void => {
-                if (reachedMethods.has(method)) return;
-                if (initialFacts.length > 0) {
-                    const merged = initialFactsByRoot.get(method) ?? [];
-                    for (const fact of initialFacts) {
-                        if (!merged.some(existing => existing.equals(fact))) merged.push(fact);
-                    }
-                    initialFactsByRoot.set(method, merged);
-                }
-                if (queuedRoots.has(method)) return;
-                queuedRoots.add(method);
-                pendingRoots.push(method);
-            };
-            const enqueuePromiseContinuations = (
-                factsByStatement: ReadonlyMap<Stmt, readonly NullnessFact[]>
-            ): void => {
-                for (const [method, facts] of this.getPromiseFulfillmentRoots(
-                    factsByStatement
-                )) {
-                    enqueueRoot(method, facts);
-                }
-            };
-            enqueuePromiseContinuations(reachedFacts);
-            for (const callback of this.getCallbackBodyRoots(
-                reachedStatements,
-                libraryRegistry,
-                sourceSemantics
-            )) {
-                enqueueRoot(callback);
-            }
-            for (let index = 0; index < pendingRoots.length; index++) {
-                const method = pendingRoots[index];
+            for (const method of supplementalRoots) {
                 if (reachedMethods.has(method)) continue;
                 const supplementalCfg = method.getCfg();
                 const supplementalEntry = supplementalCfg?.getStartingStmt() ??
@@ -297,8 +271,7 @@ export class NullnessAnalysisRunner {
                     this.config.problem,
                     libraryRegistry,
                     sourceSemantics,
-                    metadata,
-                    initialFactsByRoot.get(method) ?? []
+                    metadata
                 );
                 const supplementalSolver = new NullnessSolver(
                     supplementalProblem,
@@ -318,20 +291,7 @@ export class NullnessAnalysisRunner {
                     supplementalProblem.getNullDereferences()
                 );
                 const rootReachedFacts = supplementalSolver.getReachedFacts();
-                const newlyReachedStatements = new Set<Stmt>();
-                this.recordReached(
-                    rootReachedFacts,
-                    reachedMethods,
-                    newlyReachedStatements
-                );
-                enqueuePromiseContinuations(rootReachedFacts);
-                for (const callback of this.getCallbackBodyRoots(
-                    newlyReachedStatements,
-                    libraryRegistry,
-                    sourceSemantics
-                )) {
-                    enqueueRoot(callback);
-                }
+                this.recordReachedMethods(rootReachedFacts, reachedMethods);
                 this.mergeReachedFacts(
                     reachedFacts,
                     rootReachedFacts
@@ -359,6 +319,36 @@ export class NullnessAnalysisRunner {
         } catch (error) {
             return this.analysisFailure(error);
         }
+    }
+
+    private getLifecycleRoots(dummyMain: ArkMethod): ArkMethod[] {
+        const model = resolveLifecycleDispatchModel(dummyMain, []);
+        if (model.owners.length === 0) return [];
+        // The flat dispatcher shares all event contexts inside one solver.
+        // Small projects keep that full model; large projects solve reachable
+        // lifecycle/callback method bodies independently to bound peak memory.
+        if (model.owners.length <= LIFECYCLE_ROOT_SPLIT_THRESHOLD) return [];
+        const roots = new Set<ArkMethod>();
+        const addRoot = (stmt: Stmt): void => {
+            const signature = stmt.getInvokeExpr()?.getMethodSignature();
+            const method = signature ? this.scene.getMethod(signature) : null;
+            if (!method?.getCfg() || method.containsModifier(ModifierType.ASYNC)) return;
+            const file = method.getSignature()
+                .getDeclaringClassSignature()
+                .getDeclaringFileSignature();
+            if (!this.scene.getFile(file) || this.scene.hasSdkFile(file)) return;
+            roots.add(method);
+        };
+        for (const stmt of model.staticInits) addRoot(stmt);
+        for (const owner of model.owners) {
+            for (const stmt of owner.initCalls) addRoot(stmt);
+            for (const stmt of owner.startupCalls) addRoot(stmt);
+            for (const group of owner.dispatchGroups) {
+                for (const stmt of group) addRoot(stmt);
+            }
+            for (const stmt of owner.cleanupCalls) addRoot(stmt);
+        }
+        return [...roots];
     }
 
     private analysisFailure(error: unknown): NullnessAnalysisResult {
@@ -435,7 +425,8 @@ export class NullnessAnalysisRunner {
         for (const file of this.scene.getFiles()) {
             const method = file.getDefaultClass()?.getDefaultArkMethod();
             const cfg = method?.getCfg();
-            if (!method || method === dummyMain || !cfg) continue;
+            if (!method || method === dummyMain || !cfg ||
+                method.containsModifier(ModifierType.ASYNC)) continue;
             if (this.hasLocalNullishEvidence(
                 method,
                 libraryRegistry,
@@ -446,96 +437,6 @@ export class NullnessAnalysisRunner {
             }
         }
         return methods;
-    }
-
-    private getCallbackBodyRoots(
-        statements: Iterable<Stmt>,
-        libraryRegistry: NullnessLibraryRegistry,
-        sourceSemantics: NullnessSourceSemantics
-    ): Set<ArkMethod> {
-        const roots = new Set<ArkMethod>();
-        const zeroFact = NullnessFact.getZeroFact();
-        const visit = (type: Type, seen: Set<Type>): void => {
-            if (seen.has(type)) return;
-            seen.add(type);
-            if (type instanceof AliasType) visit(type.getOriginalType(), seen);
-            else if (type instanceof UnionType) type.getTypes().forEach(member => visit(member, seen));
-            else if (type instanceof FunctionType) {
-                const signature = type.getMethodSignature();
-                const file = signature.getDeclaringClassSignature().getDeclaringFileSignature();
-                if (!this.scene.getFile(file) || this.scene.hasSdkFile(file)) return;
-                const method = this.scene.getMethod(signature);
-                if (method?.getCfg() &&
-                    this.hasLocalNullishEvidence(
-                        method,
-                        libraryRegistry,
-                        sourceSemantics,
-                        zeroFact
-                    ) &&
-                    !method.containsModifier(ModifierType.ASYNC)) {
-                    roots.add(method);
-                }
-            }
-        };
-        for (const stmt of statements) {
-            for (const argument of stmt.getInvokeExpr()?.getArgs() ?? []) {
-                visit(argument.getType(), new Set());
-            }
-        }
-        return roots;
-    }
-
-    /**
-     * Dynamic UI routing and framework callbacks may make an async method
-     * relevant without exposing a path from DummyMain. Analyze every project
-     * async method as a local candidate root; this does not prove reachability.
-     */
-    private getProjectAsyncBodyRoots(dummyMain: ArkMethod): ArkMethod[] {
-        return this.scene.getMethods().filter(method => {
-            if (method === dummyMain || !method.getCfg() ||
-                !method.containsModifier(ModifierType.ASYNC)) {
-                return false;
-            }
-            const file = method.getSignature().getDeclaringClassSignature()
-                .getDeclaringFileSignature();
-            return !!this.scene.getFile(file) && !this.scene.hasSdkFile(file);
-        });
-    }
-
-    /**
-     * Seed built-in Promise fulfillment callbacks from payload facts at their
-     * registration site. The callback is still solved as a separate root; this
-     * does not establish immediate execution or propagate callback effects back.
-     */
-    private getPromiseFulfillmentRoots(
-        factsByStatement: ReadonlyMap<Stmt, readonly NullnessFact[]>
-    ): Map<ArkMethod, NullnessFact[]> {
-        const roots = new Map<ArkMethod, NullnessFact[]>();
-        for (const [stmt, facts] of factsByStatement) {
-            const invoke = stmt.getInvokeExpr();
-            if (!isBuiltinPromiseInvoke(invoke, 'then')) {
-                continue;
-            }
-            const callback = getProjectFunctionArgumentMethod(this.scene, invoke, 0);
-            if (!callback) continue;
-            const parameter = getCallbackParameterLocal(callback, 0);
-            if (!parameter) continue;
-            const payloadPath = NullnessAccessPath.fromValue(invoke.getBase())
-                .appendPromisePayload();
-            const seeded = roots.get(callback) ?? [];
-            for (const fact of facts) {
-                if (!payloadPath.isPrefixOf(fact.accessPath)) continue;
-                const remainingFields = fact.accessPath.remainingFieldsAfter(payloadPath);
-                const mapped = fact.deriveWithNewAccessPath(new NullnessAccessPath(
-                    parameter,
-                    parameter.getType(),
-                    remainingFields
-                ), stmt);
-                if (!seeded.some(existing => existing.equals(mapped))) seeded.push(mapped);
-            }
-            if (seeded.length > 0) roots.set(callback, seeded);
-        }
-        return roots;
     }
 
     private hasLocalNullishEvidence(
@@ -589,17 +490,13 @@ export class NullnessAnalysisRunner {
             );
     }
 
-    private recordReached(
+    private recordReachedMethods(
         factsByStatement: ReadonlyMap<Stmt, readonly NullnessFact[]>,
-        reachedMethods: Set<ArkMethod>,
-        reachedStatements: Set<Stmt>
+        reachedMethods: Set<ArkMethod>
     ): void {
-        for (const [stmt, facts] of factsByStatement) {
+        for (const stmt of factsByStatement.keys()) {
             const method = stmt.getCfg()?.getDeclaringMethod();
             if (method) reachedMethods.add(method);
-            if (facts.some(fact => fact.isZeroFact())) {
-                reachedStatements.add(stmt);
-            }
         }
     }
 

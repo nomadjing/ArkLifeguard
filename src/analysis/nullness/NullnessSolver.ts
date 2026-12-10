@@ -14,7 +14,7 @@
  */
 
 import type { Scene } from '../../adapter/arkanalyzer';
-import type { Stmt } from '../../adapter/arkanalyzer';
+import { ModifierType, type Stmt } from '../../adapter/arkanalyzer';
 import { PathEdge, PathEdgePoint } from '../../ifds';
 import type { ArkMethod } from '../../adapter/arkanalyzer';
 import { DataflowSolver } from '../../ifds';
@@ -41,6 +41,11 @@ export class NullnessSolver extends DataflowSolver<NullnessFact> {
             ? recursiveMethods ?? findRecursiveMethods(scene)
             : new Set();
         this.largeProjectWidening = scene.getMethods().length >= problem.getConfig().largeProjectWideningThreshold;
+    }
+
+    override solve(): void {
+        if (this.problem.getEntryMethod().containsModifier(ModifierType.ASYNC)) return;
+        super.solve();
     }
 
     protected prepareEdgeForPropagation(edge: PathEdge<NullnessFact>): PathEdge<NullnessFact> | null {
